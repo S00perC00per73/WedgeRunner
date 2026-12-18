@@ -846,6 +846,8 @@ function renderWorld(G){
     drawHair(img,Math.round(W/2-img.ax+shake),Math.round(H-3*PX-img.height-bounce),G); if(G.braking) brakeGlow(img,Math.round(W/2-img.ax+shake),Math.round(H-3*PX-img.height-bounce)); }
   for(const s of G.smoke||[]){ ctx.globalAlpha=Math.max(0,s.a); ctx.fillStyle=s.dark?'#605860':'#e8e4f0'; ctx.beginPath(); ctx.arc(W/2+s.x+shake,H-10*PX+s.y,s.r,0,Math.PI*2); ctx.fill(); } ctx.globalAlpha=1;
   for(const d of G.debris||[]){ ctx.save(); ctx.translate(W/2+d.x+shake,gnd-6+d.y); ctx.rotate(d.r); ctx.fillStyle=d.c; ctx.fillRect(-d.s/2,-d.s/3,d.s,d.s*0.66); ctx.restore(); }
+  if(G.flyCones&&G.flyCones.length){ const dt=1/60; G.flyCones=G.flyCones.filter(f=>{ f.t+=dt; f.vy+=900*dt; f.x+=f.vx*dt; f.y+=f.vy*dt; f.r+=f.vr*dt; f.k*=0.985; if(f.t>1.6||f.y>H+40) return false;
+      ctx.save(); ctx.translate(f.x,f.y); ctx.rotate(f.r); ctx.drawImage(f.img,-f.img.width*f.k*1.5,-f.img.height*f.k*1.5,f.img.width*f.k*3,f.img.height*f.k*3); ctx.restore(); return true; }); }
   if(RN>0.05&&G.speed>maxSpeed*0.1&&!G.wreck) for(const sx of [-1,1]) spray(W/2+sx*58+shake,H-6*PX,90,0.5*RN*Math.min(1,G.speed/maxSpeed*1.5));
   if(RN>0.01) drawRain(RN,G,pSeg);
   // dust when off-road
@@ -1413,8 +1415,8 @@ function update(dt){
   if(Math.abs(G.x)>1&&!G.wreck&&!(G.respawn>0)){ for(const sp2 of pSeg.sprites){ if(sp2.gantry) continue; const sw=sp2.img.width*SCN*(sp2.ks||1)*camH/(roadW*W/2)*sp2.hit;
       if(Math.abs(G.x-sp2.off)<(PLAYER_W+sw)/2*0.9){ const v=G.speed/maxSpeed; if(v>0.6){ startWreck('flip',-Math.sign(G.x)); G.speed=maxSpeed*0.3; } else { if(v>0.15) startWreck('spin',-Math.sign(G.x)); G.speed=Math.min(G.speed,maxSpeed/8); } G.pos=Math.max(0,G.pos-segLen*0.5); G.x=lerp(G.x,Math.sign(G.x)*0.9,0.5); break; } } }
   // roadworks: clipping a cone or barrier knocks it over and costs a little speed
-  if(G.state==='play'&&!G.wreck){ for(const sp2 of pSeg.sprites){ if(!sp2.cone||sp2.knock) continue; if(Math.abs(G.x-sp2.off)<(sp2.img===RWI.bar?0.3:0.2)){ sp2.knock=1; G.speed*=sp2.img===RWI.bar?0.7:0.88; sfx('bump'); G.crash=0.15;
-    (G.debris=G.debris||[]).push(...Array.from({length:4},()=>({x:(sp2.off-G.x)*120+(Math.random()-0.5)*20,y:-10,vx:(Math.random()-0.5)*160,vy:-140-Math.random()*80,r:0,vr:(Math.random()-0.5)*12,s:5+Math.random()*4,c:Math.random()<0.6?'#ff6a10':'#f4f4f4'}))); } } }
+  if(G.state==='play'&&!G.wreck){ for(const sp2 of pSeg.sprites){ if(!sp2.cone||sp2.knock) continue; if(Math.abs(G.x-sp2.off)<(sp2.img===RWI.bar?0.3:0.2)){ sp2.knock=1; const now=performance.now(); if(!G.coneT||now-G.coneT>2500) G.coneV=G.speed; G.coneT=now; G.speed=Math.max(G.speed*0.97,(G.coneV||G.speed)*0.9); sfx('bump');
+    const dir=Math.sign(sp2.off-G.x)||(Math.random()<0.5?-1:1); (G.flyCones=G.flyCones||[]).push({img:sp2.img,x:W/2+(sp2.off-G.x)*150,y:H-30*PX,vx:dir*(160+Math.random()*220),vy:-(320+Math.random()*220),r:0,vr:dir*(6+Math.random()*8),k:sp2.img===RWI.bar?0.6:1.4,t:0}); } } }
   // traffic collisions
   if(!G.wreck&&!(G.respawn>0)) for(const c of pSeg.cars){ if(c.relPrev!=null&&c.relPrev<-segLen*0.1&&c.relNow<-segLen*0.1) continue; /* a car that was already behind you can't hit you */ if(G.speed>c.speed&&Math.abs(G.x-c.off)<(PLAYER_W+c.w)/2*0.85){ const cl=(G.speed-c.speed)/maxSpeed, dir=c.off>G.x?-1:1;
       if(cl>0.6){ startWreck('flip',dir); G.speed=c.speed*0.5; } else if(cl>0.35){ startWreck('spin',dir); G.speed=c.speed*0.8; } else { G.speed=c.speed*(c.speed/G.speed); sfx('bump'); G.crash=0.25; }
@@ -1460,6 +1462,8 @@ function updateCars(dt){ const D=DIFF[DIF];
       if(blocked(c.off)||(c.lane!=null&&blocked(c.lane))){
         if(c.lane!=null&&blocked(c.lane)){ const free=[-0.66,0,0.66].filter(l=>!blocked(l)).sort((a,b)=>Math.abs(a-c.off)-Math.abs(b-c.off)); if(free.length){ c.lane=free[0]; c.tgt=free[0]; c.ind=0; } }
         if(Math.abs(c.off-G.x)<0.62&&ahead<0){ c.hold=true; c.speed=Math.max(Math.min(c.speed,G.speed*0.97),c.speed-maxSpeed*dt*1.5); } } }
+    // a car overtaking you rises into view from the bottom of the screen: keep its closing speed modest so it slides into view rather than popping up
+    if((G.state==='play'||G.state==='ready')&&ahead<segLen*2&&ahead>-segLen*9&&c.speed>G.speed+maxSpeed*0.12){ c.speed=Math.max(G.speed+maxSpeed*0.12,c.speed-maxSpeed*dt*3); c.hold=true; }
     if(!c.hold&&c.base&&c.speed<c.base&&!(c.brk>0)) c.speed=Math.min(c.base,c.speed+maxSpeed*dt*0.1);
     if(D.dodge&&G.state==='play'&&ahead>0&&ahead<segLen*25&&Math.abs(c.off-G.x)<0.4&&G.speed>c.speed){ const t=c.off+(c.off>G.x?0.6:-0.6); if(Math.abs(t)<0.9) c.off+= (t>c.off?1:-1)*dt*0.4; }
     // driver behaviour: now and then indicate and change lane (sometimes into the player's path), or brake for a moment
