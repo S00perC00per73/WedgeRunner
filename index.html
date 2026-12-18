@@ -873,7 +873,8 @@ function drawPassenger(img,x0,y0,G){ const h=img.tags&&img.tags.phead; if(!h) re
   const r=h.r*1.22, cx=x0+h.x, cy=y0+h.y-r*0.1, t=performance.now()/1000, sp=G.speed/maxSpeed, yawSide=-(G.yaw||0)*0.12;
   headBase(cx,cy,r,'#f6d0b4','#d8a888','#c03050'); headrest(cx,cy,r);
   // long wavy hair: separate locks growing from all round the back of the head, falling over her shoulders and streaming back in the wind
-  const L=r*(2.3+1.5*sp), amp=r*(0.1+0.42*sp), freq=2.5+15*sp;
+  ctx.save(); ctx.beginPath(); ctx.rect(cx-r*8,cy-r*8,r*16,(y0+h.y+h.r*2.38)-(cy-r*8)); ctx.clip(); // keep it inside the car, behind the rear deck
+  const L=r*(1.8+1.1*sp), amp=r*(0.1+0.36*sp), freq=2.5+15*sp;
   const dir=[yawSide-0.12+0.1*sp, 0.6+0.25*(1-sp)];
   const LOCKS=[[-1,0.92,'#b8862a'],[1,0.95,'#b8862a'],[-0.72,1.0,'#d4a43c'],[0.72,0.97,'#d4a43c'],[-0.42,1.05,'#e6bc50'],[0.42,1.02,'#e6bc50'],[-0.14,1.08,'#f2d068'],[0.16,1.04,'#f2d068']];
   const N=14;
@@ -885,6 +886,7 @@ function drawPassenger(img,x0,y0,G){ const h=img.tags&&img.tags.phead; if(!h) re
     const gr=ctx.createLinearGradient(rx,ry,C[N][0],C[N][1]); gr.addColorStop(0,col); gr.addColorStop(1,C3.shadeCol(col,0.8)); ctx.fillStyle=gr; ctx.beginPath();
     for(let i=0;i<=N;i++){ const q=i/N; ctx.lineTo(C[i][0]-px*W(q),C[i][1]-py*W(q)); } for(let i=N;i>=0;i--){ const q=i/N; ctx.lineTo(C[i][0]+px*W(q),C[i][1]+py*W(q)); } ctx.closePath(); ctx.fill();
     ctx.strokeStyle='rgba(255,244,190,0.55)'; ctx.lineWidth=Math.max(1,r*0.07); ctx.beginPath(); for(let i=1;i<N-2;i++){ const q=i/N; ctx.lineTo(C[i][0]-px*W(q)*0.3,C[i][1]-py*W(q)*0.3); } ctx.stroke(); });
+  ctx.restore();
   // crown: smooth, shiny, swept back from a side parting
   ctx.fillStyle=radial(cx,cy-r*0.1,r,'#fff4b8','#e8c050','#b88a28');
   ctx.beginPath(); ctx.moveTo(cx-r*0.95,cy+r*0.25); ctx.bezierCurveTo(cx-r*1.05,cy-r*0.95,cx+r*1.05,cy-r*0.95,cx+r*0.95,cy+r*0.25); ctx.quadraticCurveTo(cx,cy+r*0.45,cx-r*0.95,cy+r*0.25); ctx.fill();
@@ -1349,7 +1351,14 @@ function updateCars(dt){ const D=DIFF[DIF];
   for(const c of cars){ const old=segOf(c.z); c.z+=c.speed*dt; if(c.z>(goalSeg+150)*segLen) c.z-= (goalSeg-20)*segLen;
     const ahead=c.z-(G.pos+playerZ); c.relPrev=c.relNow; c.relNow=ahead; if(G.state==='play'&&c.prevAhead>0&&ahead<=0&&Math.abs(c.off-G.x)<1.3&&G.speed-c.speed>maxSpeed*0.2) sfx('pass',clamp((c.off-G.x)*0.8,-1,1)); c.prevAhead=ahead;
     // traffic coming up behind the player never runs into them: it eases off to the player's speed, or pulls out to pass
-    if(G.state==='play'&&ahead<0&&ahead>-segLen*12&&Math.abs(c.off-G.x)<0.6&&c.speed>G.speed){ c.speed=Math.max(G.speed*0.95,c.speed-maxSpeed*dt*1.5); } else if(c.base&&c.speed<c.base&&!(c.brk>0)) c.speed=Math.min(c.base,c.speed+maxSpeed*dt*0.1);
+    c.hold=false;
+    if(G.state==='play'&&ahead<segLen*1.5&&ahead>-segLen*16&&c.speed>G.speed*0.9){
+      // in your lane (or about to be): indicate and pull out to a lane clear of you, and don't close in until it's out of the way
+      const blocked=l=>Math.abs(l-G.x)<0.62;
+      if(blocked(c.off)||(c.lane!=null&&blocked(c.lane))){
+        if(c.lane!=null&&blocked(c.lane)){ const free=[-0.66,0,0.66].filter(l=>!blocked(l)).sort((a,b)=>Math.abs(a-c.off)-Math.abs(b-c.off)); if(free.length){ c.lane=free[0]; c.tgt=free[0]; c.ind=0; } }
+        if(Math.abs(c.off-G.x)<0.62&&ahead<0){ c.hold=true; c.speed=Math.max(Math.min(c.speed,G.speed*0.97),c.speed-maxSpeed*dt*1.5); } } }
+    if(!c.hold&&c.base&&c.speed<c.base&&!(c.brk>0)) c.speed=Math.min(c.base,c.speed+maxSpeed*dt*0.1);
     if(D.dodge&&G.state==='play'&&ahead>0&&ahead<segLen*25&&Math.abs(c.off-G.x)<0.4&&G.speed>c.speed){ const t=c.off+(c.off>G.x?0.6:-0.6); if(Math.abs(t)<0.9) c.off+= (t>c.off?1:-1)*dt*0.4; }
     // driver behaviour: now and then indicate and change lane (sometimes into the player's path), or brake for a moment
     if(c.lane!=null&&G.state!=='title'){ c.think-=dt*D.ai;
@@ -1361,7 +1370,7 @@ function updateCars(dt){ const D=DIFF[DIF];
         else if(r<0.8){ c.brk=1.2+Math.random()*1.2; } }
       if(c.ind>0){ c.ind-=dt; if(c.ind<=0){ c.ind=0; c.lane=c.tgt; } }
       if(c.off!==c.lane){ const d=c.lane-c.off, s=dt*0.55; c.off=Math.abs(d)<s?c.lane:c.off+Math.sign(d)*s; }
-      if(c.brk>0){ c.brk-=dt; c.speed=Math.max(c.base*0.5,c.speed-maxSpeed*0.35*dt); } else c.speed=Math.min(c.base,c.speed+maxSpeed*0.12*dt); }
+      if(c.brk>0){ c.brk-=dt; c.speed=Math.max(c.base*0.5,c.speed-maxSpeed*0.35*dt); } else if(!c.hold) c.speed=Math.min(c.base,c.speed+maxSpeed*0.12*dt); }
     const nw=segOf(c.z); if(old!==nw){ const i=old.cars.indexOf(c); if(i>=0) old.cars.splice(i,1); nw.cars.push(c); } }
 }
 
