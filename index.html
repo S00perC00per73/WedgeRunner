@@ -176,6 +176,7 @@ function tr7Model(opt={}){
   // windscreen: frame + glass
   const ws=[[-0.79,0.85,0.52],[0.79,0.85,0.52],[0.72,1.19,0.08],[-0.72,1.19,0.08]];
   m.face(ws,'#bfe4f4',[0,0.5,1.5],{alpha:0.35,bias:0.05});
+  m.ball(0.42,0.87,0.5,0.01,'#000',{hidden:1,tag:'wp1'}); m.ball(-0.18,0.87,0.5,0.01,'#000',{hidden:1,tag:'wp2'}); m.ball(0,1.17,0.12,0.01,'#000',{hidden:1,tag:'wtop'});
   m.rbox(-0.76,0.76,1.16,1.21,0.05,0.12,BK,0.02); for(const sx of [-1,1]) m.strut([sx*0.785,0.84,0.53],[sx*0.735,1.19,0.08],0.045,BK); // raked A-pillars along the glass
   m.box(-0.07,0.07,1.09,1.16,0.1,0.15,'#333'); // mirror
   // folded hood behind the seats
@@ -785,6 +786,11 @@ function renderWorld(G){
     if(s.p1.camera.z<=camDepth||s.p2.screen.y>=s.p1.screen.y||s.p2.screen.y>=maxy) continue; maxy=Math.min(maxy,Math.ceil(s.p2.screen.y)); }
   const horizon=Math.max(60*PX,Math.min(H/2+16*PX,maxy+1));
   drawBackground(G.bg,horizon);
+  const WX=wxOf(pSeg), RN=WX.rain, FG=WX.fog, FOGC=[214,222,232];
+  if(WX.dusk>0.01){ const d=WX.dusk/0.5, gr=ctx.createLinearGradient(0,0,0,horizon); gr.addColorStop(0,'rgba(60,30,110,'+(0.5*d).toFixed(3)+')'); gr.addColorStop(0.7,'rgba(230,90,80,'+(0.35*d).toFixed(3)+')'); gr.addColorStop(1,'rgba(255,170,70,'+(0.55*d).toFixed(3)+')'); ctx.fillStyle=gr; ctx.fillRect(0,0,W,horizon); }
+  if(RN>0.01){ const gr=ctx.createLinearGradient(0,0,0,horizon); gr.addColorStop(0,'rgba(70,78,92,'+(0.85*RN).toFixed(3)+')'); gr.addColorStop(1,'rgba(150,158,170,'+(0.7*RN).toFixed(3)+')'); ctx.fillStyle=gr; ctx.fillRect(0,0,W,horizon); }
+  if(FG>0.01){ const gr=ctx.createLinearGradient(0,0,0,horizon); gr.addColorStop(0,'rgba(196,206,220,'+(0.55*FG).toFixed(3)+')'); gr.addColorStop(1,'rgba('+FOGC+','+(0.97*FG).toFixed(3)+')'); ctx.fillStyle=gr; ctx.fillRect(0,0,W,horizon+1); }
+  const fogA=n=>FG*(1-Math.exp(-n/16))*0.97;
   maxy=H;
   for(let n=0;n<drawDist;n++){ const s=segments[(base.index+n)%segments.length]; s.clip=maxy;
     if(s.p1.camera.z<=camDepth||s.p2.screen.y>=s.p1.screen.y||s.p2.screen.y>=maxy) continue;
@@ -795,8 +801,10 @@ function renderWorld(G){
     trap(a.y,a.x-a.w*0.96,a.w*0.012+0.4,b.y,b.x-b.w*0.96,b.w*0.012+0.4,s.pal.edge,maxy);
     trap(a.y,a.x+a.w*0.96,a.w*0.012+0.4,b.y,b.x+b.w*0.96,b.w*0.012+0.4,s.pal.edge,maxy);
     if(c===0) for(let l=1;l<lanes;l++){ const o=-1+2*l/lanes; trap(a.y,a.x+a.w*o,a.w*0.018+0.4,b.y,b.x+b.w*o,b.w*0.018+0.4,s.pal.lane,maxy); }
+    if(RN>0.01){ trap(a.y,a.x,a.w,b.y,b.x,b.w,'rgba(25,35,55,'+(0.3*RN).toFixed(3)+')',maxy); if(n%3===0) trap(a.y,a.x+a.w*0.3,a.w*0.08,b.y,b.x+b.w*0.3,b.w*0.08,'rgba(200,215,235,'+(0.07*RN).toFixed(3)+')',maxy); }
     if(s.index===goalSeg||s.index===goalSeg+1||s.index===8){ // chequered line
       const rows=2; for(let k=0;k<12;k++){ const o=-1+k/6; const ck=(k+s.index)%2?'#fff':'#111'; trap(a.y,a.x+a.w*(o+1/12),a.w/12,b.y,b.x+b.w*(o+1/12),b.w/12,ck,maxy);} }
+    if(FG>0.01){ const fa=fogA(n); if(fa>0.01) trap(a.y,W/2,W,b.y,W/2,W,'rgba('+FOGC+','+fa.toFixed(3)+')',maxy); }
     maxy=Math.min(maxy,Math.ceil(b.y)); }
   // sprites and cars, back to front
   const night=nightAt(pSeg), EM=[];
@@ -804,17 +812,19 @@ function renderWorld(G){
     const items=[];
     for(const sp of s.sprites) items.push({img:sp.anim?sp.anim[(performance.now()/280|0)%2]:sp.img,off:sp.off,gantry:sp.gantry,k:SCN*(sp.ks||1),pct:0});
     if(!(G.state==='title'&&G.ap==='show')) for(const cr of s.cars) items.push({frames:cr.img,off:cr.off,k:1,pct:(cr.z%segLen)/segLen,car:cr});
-    items.sort((p,q)=>Math.abs(q.off)-Math.abs(p.off));
+    items.sort((p,q)=>Math.abs(q.off)-Math.abs(p.off)); ctx.globalAlpha=FG>0.01?Math.max(0,1-fogA(n)*1.03):1;
     for(const it of items){ const p1=s.p1.screen,p2=s.p2.screen; const sc=lerp(p1.scale,p2.scale,it.pct), sx=lerp(p1.x,p2.x,it.pct), sy=lerp(p1.y,p2.y,it.pct);
       if(it.frames){ const cxp=sx+sc*it.off*roadW*W/2; const yaw=clamp((cxp-W/2)/(W/2)*0.32 + s.curve*0.03,-0.3,0.3); const fi=clamp(Math.round((yaw+0.3)/0.15),0,4); const img=it.frames[fi];
         const kk=sc*camH; const dw=img.width*kk, dh=img.height*kk, dx0=cxp-img.ax*kk, dy=sy-dh;
         const clipH=Math.max(0,dy+dh-s.clip); if(clipH>=dh||dw<1||dx0>W||dx0+dw<0) continue;
-        ctx.imageSmoothingEnabled=true; ctx.drawImage(img,0,0,img.width,img.height*(dh-clipH)/dh,dx0,dy,dw,dh-clipH); ctx.imageSmoothingEnabled=false; if(it.car&&clipH<dh*0.5) carLamps(it.car,cxp,dy,dw,dh); if(night>0) EM.push({car:1,x:cxp,y:dy,w:dw,h:dh,clip:clipH,fi}); continue; }
+        ctx.imageSmoothingEnabled=true; ctx.drawImage(img,0,0,img.width,img.height*(dh-clipH)/dh,dx0,dy,dw,dh-clipH); ctx.imageSmoothingEnabled=false; if(it.car&&clipH<dh*0.5) carLamps(it.car,cxp,dy,dw,dh); if(night>0) EM.push({car:1,x:cxp,y:dy,w:dw,h:dh,clip:clipH,fi}); if(RN>0.05&&clipH<dh*0.3) spray(cxp,dy+dh-clipH,dw,0.4*RN*Math.min(1,it.car.speed/maxSpeed*1.6)); continue; }
       let dw=it.img.width*sc*camH*it.k, dh=it.img.height*sc*camH*it.k; const rw=lerp(p1.w,p2.w,it.pct);
       if(it.gantry){ dw=rw*2*1.1; dh=dw*it.img.height/it.img.width; }
       const cx=sx+sc*it.off*roadW*W/2; const dx0=cx-dw/2, dy=sy-dh;
       const clipH=Math.max(0,dy+dh-s.clip); if(clipH>=dh||dw<1||dx0>W||dx0+dw<0) continue;
       const srcH=it.img.height*(dh-clipH)/dh; ctx.drawImage(it.img,0,0,it.img.width,srcH,Math.round(dx0),Math.round(dy),Math.round(dw),Math.round(dh-clipH)); if(night>0&&it.img.emit) EM.push({img:it.img,sx:it.img.width,sh:srcH,x:Math.round(dx0),y:Math.round(dy),w:Math.round(dw),h:Math.round(dh-clipH)}); } }
+  ctx.globalAlpha=1;
+  if(RN>0.01){ ctx.fillStyle='rgba(30,40,55,'+(0.16*RN).toFixed(3)+')'; ctx.fillRect(0,0,W,H); }
   if(night>0) nightPass(night,EM,horizon,G,base);
   // horizon tilt on bends (System 32 style): roll the world, keep the TR7 level
   { const tgt=TILT_ON&&G.state!=='title'?clamp(-pSeg.curve*0.015*(G.speed/maxSpeed),-0.075,0.075):0; G.tilt=G.tiltSnap?tgt:lerp(G.tilt||0,tgt,0.06);
@@ -823,7 +833,7 @@ function renderWorld(G){
   // player
   G.yaw=lerp(G.yaw||0,(G.state==='play'?G.steer*2.2:0)+clamp(pSeg.curve*G.speed/maxSpeed*0.35,-1.5,1.5),0.15);
   if(G.fixedYaw!=null) G.yaw=G.fixedYaw;
-  G.wrot=((G.wrot||0)+(G.state==='play'||G.state==='goal'||G.demo?G.speed:0)/maxSpeed*0.28+(G.spin>0?0.3:0))%1; const img=TR7W[Math.floor(G.wrot*3)%3][clamp(Math.round(G.yaw),-3,3)+3]; const bounce=(Math.abs(G.x)>1&&G.speed>500)?Math.round(Math.random()*2*PX):0;
+  G.wrot=((G.wrot||0)+(G.state==='play'||G.state==='goal'||G.demo?G.speed:0)/maxSpeed*0.28+(G.spin>0?0.3:0))%1; const lampsUp=night>0.3, img=(lampsUp?TR7PW:TR7W)[Math.floor(G.wrot*3)%3][clamp(Math.round(G.yaw),-3,3)+3]; const bounce=(Math.abs(G.x)>1&&G.speed>500)?Math.round(Math.random()*2*PX):0;
   const shake=G.crash>0?Math.round(Math.sin(G.crash*60)*4):0;
   const gnd=H-3*PX-TR7[3].height+TR7[3].ay, w=G.wreck, si=w&&w.type==='spin'?((Math.round(w.ang/(Math.PI*2)*16)%16)+16)%16:0;
   if(w&&(w.type==='flip'||si!==0)){ let ci;
@@ -832,9 +842,12 @@ function renderWorld(G){
     const cx0=Math.round(W/2-ci.ax+shake), cy0=Math.round(gnd-ci.ay-w.lift); ctx.drawImage(ci,cx0,cy0); drawCrashHeads(ci,cx0,cy0); }
   else if(!(G.respawn>0&&Math.floor(G.respawn*10)%2)){
     ctx.drawImage(img,Math.round(W/2-img.ax+shake),Math.round(H-3*PX-img.height-bounce));
+    if(RN>0.15) drawWipers(img,Math.round(W/2-img.ax+shake),Math.round(H-3*PX-img.height-bounce));
     drawHair(img,Math.round(W/2-img.ax+shake),Math.round(H-3*PX-img.height-bounce),G); if(G.braking) brakeGlow(img,Math.round(W/2-img.ax+shake),Math.round(H-3*PX-img.height-bounce)); }
   for(const s of G.smoke||[]){ ctx.globalAlpha=Math.max(0,s.a); ctx.fillStyle=s.dark?'#605860':'#e8e4f0'; ctx.beginPath(); ctx.arc(W/2+s.x+shake,H-10*PX+s.y,s.r,0,Math.PI*2); ctx.fill(); } ctx.globalAlpha=1;
   for(const d of G.debris||[]){ ctx.save(); ctx.translate(W/2+d.x+shake,gnd-6+d.y); ctx.rotate(d.r); ctx.fillStyle=d.c; ctx.fillRect(-d.s/2,-d.s/3,d.s,d.s*0.66); ctx.restore(); }
+  if(RN>0.05&&G.speed>maxSpeed*0.1&&!G.wreck) for(const sx of [-1,1]) spray(W/2+sx*58+shake,H-6*PX,90,0.5*RN*Math.min(1,G.speed/maxSpeed*1.5));
+  if(RN>0.01) drawRain(RN,G,pSeg);
   // dust when off-road
   if(Math.abs(G.x)>1&&G.speed>offRoadLimit){ for(let i=0;i<14;i++){ const sx=W/2+(Math.random()<.5?-1:1)*(50+Math.random()*30); R(ctx,sx,H-14*PX-Math.random()*20,4+Math.random()*6,4,'#f8e0a0'); } }
   return horizon;
@@ -944,7 +957,25 @@ function carLamps(c,x,y,w,h){ const ty=y+h*0.52, r=Math.max(1.5,w*0.06); ctx.sav
   if(c.brk>0) for(const s of [-1,1]) blob(x+s*w*0.36,'rgba(255,50,40,1)');
   if(c.ind>0&&(G.lampsOn||(performance.now()/180|0)%2)){ const s=Math.sign(c.tgt-c.lane)||1; blob(x+s*w*0.4,'rgba(255,170,20,1)'); }
   ctx.restore(); }
-function nightAt(s){ return s.bi===3?s.bt:s.st===4?1:0; }
+function nightAt(s){ return Math.max(s.bi===3?s.bt:s.st===4?1:0, wxOf(s).dusk); }
+// ---------- weather and time of day: rain over Green Hills, fog and sunset on Alpine Pass (then night in the city) ----------
+const wramp=(i,a,b)=>clamp((i-a)/(b-a),0,1);
+let WX_ON=(()=>{ try{ return localStorage.getItem('wedge-wx')!=='0'; }catch(e){ return true; } })(); const WX_NONE={rain:0,fog:0,dusk:0};
+function wxOf(s){ return WX_ON||Q.get('wx')?wxRaw(s):WX_NONE; }
+function wxRaw(s){ if(s.wx) return s.wx; const i=s.index, g1=STG[1].start, e1=STG[2].start, g3=STG[3].start, e3=STG[4].start;
+  const f=Q.get('wx'); if(f) return s.wx={rain:f==='rain'?1:0,fog:f==='fog'?1:0,dusk:f==='dusk'||f==='fog'?0.45:0};
+  return s.wx={ rain:wramp(i,g1+250,g1+500)*(1-wramp(i,e1-500,e1-250)), fog:wramp(i,g3+150,g3+400)*(1-wramp(i,e3-700,e3-450)), dusk:wramp(i,g3+100,e3)*0.5 }; }
+const RAIN=Array.from({length:260},()=>({x:Math.random()*640,y:Math.random()*448,l:8+Math.random()*14,v:0.8+Math.random()*0.5}));
+function drawRain(k,G,pSeg){ const n=Math.round(RAIN.length*k), sp=G.speed/maxSpeed, slant=-(G.steer||0)*0.25-pSeg.curve*sp*0.04+0.12;
+  ctx.save(); ctx.strokeStyle='rgba(205,218,238,0.55)'; ctx.lineWidth=1; ctx.beginPath();
+  for(let i=0;i<n;i++){ const d=RAIN[i]; d.y+=(9+sp*7)*d.v; d.x+=slant*9*d.v+(d.x-W/2)*0.012*sp; if(d.y>H||d.x<0||d.x>W){ d.y=-Math.random()*40; d.x=Math.random()*W; }
+    ctx.moveTo(d.x,d.y); ctx.lineTo(d.x-slant*d.l,d.y-d.l*(1+sp*0.6)); } ctx.stroke(); ctx.restore(); }
+function spray(x,y,w,a){ ctx.save(); ctx.translate(x,y); ctx.scale(1,0.4); const r=w*0.75, gr=ctx.createRadialGradient(0,0,0,0,0,r); gr.addColorStop(0,'rgba(225,232,240,'+a.toFixed(3)+')'); gr.addColorStop(1,'rgba(225,232,240,0)'); ctx.fillStyle=gr; ctx.fillRect(-r,-r,r*2,r*2); ctx.restore(); }
+// wipers: two dark blades sweeping the windscreen, seen through the glass from behind
+function drawWipers(img,x0,y0){ const T=img.tags||{}; if(!T.wp1||!T.wtop) return; const t=performance.now()/1000, ph=(t*1.1)%1, a=Math.sin(Math.min(1,ph*1.6)*Math.PI); // sweep up and back, then rest
+  const L=(T.wp1.y-T.wtop.y)*1.05; ctx.save(); ctx.strokeStyle='#101014'; ctx.lineCap='round';
+  for(const k of ['wp1','wp2']){ const p=T[k], ang=Math.PI*(1-0.92*a)*-1+Math.PI*0.0; const ex=x0+p.x+Math.cos(Math.PI-a*Math.PI*0.8)*L*1.25, ey=y0+p.y-Math.sin(Math.PI*0.05+a*Math.PI*0.8)*L;
+    ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x0+p.x,y0+p.y); ctx.lineTo(ex,ey); ctx.stroke(); } ctx.restore(); }
 function nightPass(k,EM,horizon,G,base){
   // darken everything drawn so far: a little at the sky, a lot down at the road
   const dk=ctx.createLinearGradient(0,0,0,H); dk.addColorStop(0,'rgba(2,2,12,'+(0.25*k)+')'); dk.addColorStop(Math.min(0.95,horizon/H),'rgba(2,2,12,'+(0.45*k)+')'); dk.addColorStop(1,'rgba(2,2,12,'+(0.72*k)+')');
@@ -1198,7 +1229,8 @@ function engineUpdate(G){ if(!AU.ctx) return; const t=AU.ctx.currentTime; const 
 // ---------- game state ----------
 const CARF=330; // focal length so the TR7 is ~150px wide at the player's depth
 // three wheel-rotation phases of every steering frame: TR7W[phase][frame]; TR7 = phase 0 for sizes and tags
-const TR7W=[0,1/3,2/3].map(p=>{ C3.Model.setWheelPhase(p,3.4,40); const r=[-0.42,-0.28,-0.14,0,0.14,0.28,0.42].map(y=>C3.render(tr7Model(),y,{f:CARF})); C3.Model.setWheelPhase(0); return r; }), TR7=TR7W[0];
+const TR7SET=popup=>[0,1/3,2/3].map(p=>{ C3.Model.setWheelPhase(p,3.4,40); const r=[-0.42,-0.28,-0.14,0,0.14,0.28,0.42].map(y=>C3.render(tr7Model({popup}),y,{f:CARF})); C3.Model.setWheelPhase(0); return r; });
+const TR7W=TR7SET(false), TR7=TR7W[0], TR7PW=TR7SET(true); // pop-up headlamps raised once it gets dark
 // crash frames: a full spin (16 yaw steps) and a barrel roll (12 steps), occupants drawn as solid heads
 const crashModel=(popup)=>{ const m=tr7Model({popup}); m.balls=m.balls.filter(b=>b.tag==='dhead'||b.tag==='phead'); if(popup) return m; m.box(-0.78,0.78,0.2,0.3,-1.9,1.9,'#1c1c1e'); m.box(-0.12,0.12,0.12,0.2,-1.7,1.5,'#3a3a3c'); return m; };
 const SPIN=Array.from({length:16},(_,i)=>Object.assign(C3.render(crashModel(1),i/16*Math.PI*2,{f:CARF}),{yaw:i/16*Math.PI*2,roll:0}));
@@ -1273,7 +1305,9 @@ function update(dt){
     if(G.ap==='show'){ if((L||Rr)&&!G.titleHeld){ G.ap='title'; G.apT=0; G.titleHeld=true; return; } G.titleHeld=L||Rr; if(G.apT>16&&!Q.get('shot')){ G.ap='scores'; G.apT=0; G.newRow=-1; return; } G.pos=0; G.x=0; G.speed=maxSpeed*0.35; G.bg+=dt*2; return; }
     if(G.ap==='scores'){ if((L||Rr)&&!G.titleHeld){ G.ap='title'; G.apT=0; G.titleHeld=true; } if(G.apT>10&&!Q.get('shot')){ G.newRow=-1; toSplash(); } }
     else if(G.apT>14&&!PAD.cal&&!Q.get('shot')){ toSplash(); return; }
-    if(G.ap==='title'&&(L||Rr)&&!G.titleHeld){ setDiff(DIF+(Rr?1:-1)); G.apT=0; } G.titleHeld=L||Rr;
+    const UD=I.up||I.down||(I.padThr||0)>0.5||(I.padBrk||0)>0.5;
+    if(G.ap==='title'&&(L||Rr)&&!G.titleHeld){ setDiff(DIF+(Rr?1:-1)); G.apT=0; }
+    if(G.ap==='title'&&UD&&!G.titleHeld){ WX_ON=!WX_ON; try{ localStorage.setItem('wedge-wx',WX_ON?'1':'0'); }catch(e){} sfx('beep'); G.apT=0; } G.titleHeld=L||Rr||UD;
     G.pos=(G.pos+dt*maxSpeed*0.55)%((goalSeg-100)*segLen); G.bg+=segOf(G.pos+playerZ).curve*0.55*dt*60; G.x=Math.sin(G.pos/40000)*0.4; G.speed=maxSpeed*0.55; updateCars(dt); return; }
   if(G.state==='paused') return;
   if(G.state==='ready'){
@@ -1299,10 +1333,10 @@ function update(dt){
     G.time-=dt; G.lap+=dt;
   } else if(G.state==='play'){
     G.steer=(I.padSteer&&!I.left&&!I.right)?I.padSteer:I.left?-1:I.right?1:0; G.x+=G.steer*dx;
-    G.x-=dx*sp*pSeg.curve*centrifugal; const D=DIFF[DIF]; const over=Math.max(0,sp-0.62)*Math.max(0,Math.abs(pSeg.curve)-1.5); if(over>0){ G.x-=Math.sign(pSeg.curve)*over*D.slide*dt*0.9; G.sliding=over*D.slide; } else G.sliding=0;
+    G.x-=dx*sp*pSeg.curve*centrifugal; const D=DIFF[DIF]; const RNg=wxOf(pSeg).rain; const over=Math.max(0,sp-(0.62-0.14*RNg))*Math.max(0,Math.abs(pSeg.curve)-1.5*(1-0.25*RNg)); if(over>0){ G.x-=Math.sign(pSeg.curve)*over*D.slide*(1+0.8*RNg)*dt*0.9; G.sliding=over*D.slide; } else G.sliding=0;
     // pulling away from very low speed with the throttle already floored also spins the wheels briefly
     if(sp<0.05&&up&&!G.lowSpin&&G.spin<=0&&G.lightsOut<=0&&G.prevUp){ G.spin=0.45; G.lowSpin=true; } if(sp>0.15) G.lowSpin=false;
-    let grip=1; if(G.spin>0){ G.spin-=dt; grip=0.22; G.x+=Math.sin(performance.now()/45)*0.004; } else if(G.boost>0){ G.boost-=dt; grip=1.7; } else if(G.slow>0){ G.slow-=dt; grip=0.7; }
+    let grip=1-0.2*wxOf(pSeg).rain; if(G.spin>0){ G.spin-=dt; grip=0.22; G.x+=Math.sin(performance.now()/45)*0.004; } else if(G.boost>0){ G.boost-=dt; grip=1.7; } else if(G.slow>0){ G.slow-=dt; grip=0.7; }
     if(G.lightsOut>0) G.lightsOut-=dt;
     G.braking=brk>0.05; if(brk>0.05) G.speed+=breaking*brk*dt; else if(up&&sp<thr+0.03) G.speed+=accel*dt*(1.15-sp*0.5)*grip*(I.up?1:Math.min(1,thr*1.15)); else G.speed+=decel*dt;
     if(G.spin>0&&up) for(let k=0;k<2;k++) G.smoke.push({x:(Math.random()<0.5?-1:1)*(40+Math.random()*16),y:0,r:6+Math.random()*6,a:0.55,vx:(Math.random()-0.5)*40,vy:-20-Math.random()*30});
@@ -1387,7 +1421,8 @@ function drawTitle(){
   ctext('FIVE STAGES  -  COAST TO CITY',y0+38*PX,GOLD,3);
   if((performance.now()/500|0)%2) ctext('PRESS ENTER OR TAP TO START',y0+62*PX,'#ffffff',3);
   { const nm=DIFF[DIF].name, col=DIF===2?PINK:DIF===1?GOLD:LIME, yy=y0+78*PX, hw=tw(nm,3)/2+14*PX; ctext(nm,yy,col,3); ctx.fillStyle=col; for(const sd of [-1,1]){ if((sd<0&&DIF===0)||(sd>0&&DIF===2)) continue; const ax=W/2+sd*hw, ay=yy+10; ctx.beginPath(); ctx.moveTo(ax+sd*8*PX/2,ay); ctx.lineTo(ax-sd*4*PX/2,ay-6*PX/2*2); ctx.lineTo(ax-sd*4*PX/2,ay+6*PX/2*2); ctx.fill(); } } ctext('LEFT/RIGHT TO CHOOSE DIFFICULTY',y0+94*PX,'#c8c0e0',PX);
-  ctext('HI SCORE '+String(G.hi),y0+108*PX,CYAN,PX); ctext('STEERING WHEEL OR PAD? PRESS G TO SET UP',y0+120*PX,'#c8c0e0',PX);
+  ctext('WEATHER '+(WX_ON?'ON':'OFF')+' - UP/DOWN TO CHANGE',y0+102*PX,WX_ON?'#a8e0ff':'#9090a8',PX);
+  ctext('HI SCORE '+String(G.hi),y0+111*PX,CYAN,PX); ctext('STEERING WHEEL OR PAD? PRESS G TO SET UP',y0+121*PX,'#c8c0e0',PX);
   ctext('ARROWS STEER - UP ACCELERATE - DOWN BRAKE',H-18*PX,'#e8d0ff',PX);
 }
 
