@@ -851,7 +851,6 @@ function headBase(cx,cy,r,skin,skinD,shirt){ // shoulders, neck, ears and the sk
   ctx.fillStyle=skin; ctx.fillRect(cx-r*0.3,cy+r*0.5,r*0.45,r*0.58);
   ell(cx-r*0.9,cy+r*0.12,r*0.2,r*0.3,skinD); ell(cx+r*0.9,cy+r*0.12,r*0.2,r*0.3,skinD);
   ell(cx-r*0.92,cy+r*0.08,r*0.1,r*0.18,skin); ell(cx+r*0.88,cy+r*0.08,r*0.1,r*0.18,skin);
-  SHADES.push([cx,cy,r,shirt==='#c03050']);
   ell(cx,cy,r*0.86,r,radial(cx,cy,r,skin,skin,skinD)); }
 function headrest(cx,cy,r){ const w=r*1.45,h=r*1.0,x=cx-w/2,y=cy+r*1.12; ctx.fillStyle='#231d18'; ctx.beginPath(); ctx.roundRect(x,y,w,h,r*0.3); ctx.fill();
   ctx.fillStyle='#3a322a'; ctx.beginPath(); ctx.roundRect(x+r*0.12,y+r*0.08,w-r*0.24,r*0.18,r*0.08); ctx.fill(); ctx.fillStyle='#120e0c'; ctx.fillRect(x+w*0.25,y+h,r*0.12,r*0.25); ctx.fillRect(x+w*0.7,y+h,r*0.12,r*0.25); }
@@ -922,7 +921,6 @@ function faceHead(x,y,r,driver,side,back){ const cx=x, cy=y-r*0.1, front=Math.ma
     if(driver){ ctx.fillStyle=radial(hx,cy-r*0.3,r,'#f08a40','#c8561e','#8a3410'); ctx.beginPath(); ctx.ellipse(hx,cy-r*0.12,r*0.84,r*0.92,0,0,Math.PI*2); ctx.fill(); }
     else { ctx.fillStyle=radial(hx,cy-r*0.5,r*1.3,'#f6dc78','#e0b848','#a87a20'); ctx.beginPath(); ctx.moveTo(hx-r*0.92,cy+r*1.3); ctx.bezierCurveTo(hx-r*1.32,cy-r*1.8,hx+r*1.32,cy-r*1.8,hx+r*0.92,cy+r*1.3); ctx.quadraticCurveTo(hx,cy+r*1.5,hx-r*0.92,cy+r*1.3); ctx.fill(); }
     if(Math.abs(side)>0.3) ell(cx-side*r*0.5,cy+r*0.12,r*0.14,r*0.24,skinD);
-    ctx.strokeStyle=driver?'#000':'#d04070'; ctx.lineWidth=Math.max(1,r*0.08); ctx.beginPath(); ctx.moveTo(cx-side*r*0.2,cy-r*0.02); ctx.lineTo(cx-side*r*0.75-(side>=0?r*0.1:-r*0.1),cy-r*0.05); ctx.stroke();
     return; }
   // hair
   if(driver){ ctx.fillStyle=radial(cx,cy-r*0.3,r,'#f08a40','#c8561e','#8a3410'); ctx.beginPath(); ctx.moveTo(cx-r*0.88,cy-r*0.05);
@@ -1248,14 +1246,14 @@ function newGame(){ musicFadeIn(); startStage(0,0); }
 // leaving the attract screens: fade the slow tune out, then bring the race music in gently from the top
 function musicFadeIn(){ if(!AU.ctx||!AU.mus) return; const A=AU.ctx, t=A.currentTime, g=AU.mus.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001,g.value),t); g.linearRampToValueAtTime(0.0001,t+0.9);
   AU.fadeUntil=t+0.95; AU.next=Math.max(AU.next,t+0.95); AU.step=0; g.setValueAtTime(0.0001,t+0.95); g.linearRampToValueAtTime(0.5,t+7); }
-function startStage(i,score){ resetCars(); STAGE=i; Object.assign(G,{state:'ready',pos:Math.max(0,STG[i].start-10)*segLen,x:0,speed:0,steer:0,bg:0,time:Math.round(STAGES[i].time*DIFF[DIF].time)+(DIFF[DIF].adj||0),score,lap:0,crash:0,msg:'',msgT:0,ready:0,checked:false,lt:0,lit:0,hold:0.4+Math.random()*1.4,rpm:0,spin:0,boost:0,slow:0,lightsOut:0,smoke:[],lowSpin:false,wreck:null,debris:[],respawn:0,goalT:0,yaw:0,cpNext:0}); G.cps=CPS.filter(c=>c.seg>STG[i].start+5).map(c=>({...c,ext:Math.round(c.ext*DIFF[DIF].time)})); }
+function startStage(i,score){ resetCars(); STAGE=i; Object.assign(G,{state:'ready',coast:false,pos:Math.max(0,STG[i].start-10)*segLen,x:0,speed:0,steer:0,bg:0,time:Math.round(STAGES[i].time*DIFF[DIF].time)+(DIFF[DIF].adj||0),score,lap:0,crash:0,msg:'',msgT:0,ready:0,checked:false,lt:0,lit:0,hold:0.4+Math.random()*1.4,rpm:0,spin:0,boost:0,slow:0,lightsOut:0,smoke:[],lowSpin:false,wreck:null,debris:[],respawn:0,goalT:0,yaw:0,cpNext:0}); G.cps=CPS.filter(c=>c.seg>STG[i].start+5).map(c=>({...c,ext:Math.round(c.ext*DIFF[DIF].time)})); }
 
 function update(dt){
   const I=G.input;
   if(G.auto&&G.state==='ready'){ I.up=Q.get('spin')?true:G.rpm<0.7; }
   if(G.auto&&G.state==='play'){ const s=segOf(G.pos+playerZ); const s2=segOf(G.pos+playerZ+segLen*12); const want=-s.curve*0.12; I.up=!(Math.abs(s2.curve)>1.5&&G.speed/maxSpeed>0.8&&Math.abs(G.x)>0.45); I.left=G.x>want+0.08; I.right=G.x<want-0.08;
     for(let k=10;k>=3;k--) for(const c of segOf(G.pos+playerZ+segLen*k).cars) if(Math.abs(c.off-G.x)<0.5){ I.left=c.off>=G.x; I.right=c.off<G.x; if(c.brk>0&&k<6) I.up=false; } }
-  const thr=Math.max(I.up?1:0,I.padThr||0), brk=Math.max(I.down?1:0,I.padBrk||0), up=thr>0.08;
+  const thr=G.coast?0:Math.max(I.up?1:0,I.padThr||0), brk=Math.max(I.down?1:0,I.padBrk||0), up=thr>0.08;
   if(G.demo){ G.demoT+=dt; if((I.padThr||0)>0.35||Math.abs(I.padSteer||0)>0.5){ endDemo(); newGame(); return; } if(G.demoT>180||STAGE!==G.demoStage||G.state==='timeup'||G.state==='goal'){ endDemo('show'); return; } }
   if(G.state==='initials'){ const n=G.ini, L=I.left||(I.padSteer||0)<-0.5, Rr=I.right||(I.padSteer||0)>0.5, U=I.up||(I.padThr||0)>0.5, D=I.down||(I.padBrk||0)>0.5;
     if(!G.iniHeld){ if(L||Rr){ n.c[n.i]=(n.c[n.i]+(Rr?1:-1)+INI_CH.length)%INI_CH.length; sfx('beep'); } else if(U) iniConfirm(); else if(D&&n.i>0) n.i--; }
@@ -1323,7 +1321,11 @@ function update(dt){
   const cp=G.cps&&G.cps[G.cpNext]; if(G.state==='play'&&cp&&seg>=cp.seg){ G.cpNext++; (G.cplog=G.cplog||[]).push(cp.seg+':'+G.time.toFixed(1)); G.time+=cp.ext; G.msgCol=PINK; G.msgT=2.6; sfx('check');
     if(cp.stage!=null){ STAGE=cp.stage; G.msg='STAGE '+(cp.stage+1)+' - '+STAGES[cp.stage].name; G.sub='EXTENDED PLAY  +'+cp.ext+' SECONDS'; } else { G.msg='EXTENDED PLAY'; G.sub='+'+cp.ext+' SECONDS'; } }
   if(G.state==='play'&&seg>=goalSeg){ G.state='goal'; G.goalT=0; G.wreck=null; const bonus=Math.ceil(G.time)*50000; G.score+=bonus; G.msg='ALL STAGES CLEAR!'; G.sub='TIME BONUS '+bonus; G.msgCol=LIME; G.msgT=99; sfx('check'); saveHi(); }
-  if(G.state==='play'&&G.time<=0){ G.time=0; G.state='timeup'; G.wreck=null; G.msg='TIME UP'; G.sub='PRESS ENTER'; G.msgCol=GOLD; G.msgT=99; saveHi(); }
+  // out of time: no more throttle, but if you're still rolling and make it over the next line you get the extra time and carry on
+  if(G.coast&&G.time>0) G.coast=false;
+  if(G.state==='play'&&G.time<=0){ G.time=0;
+    if(G.speed>maxSpeed*0.03||G.wreck){ if(!G.coast){ G.coast=true; G.msg='OUT OF TIME!'; G.sub='ROLL FOR THE LINE!'; G.msgCol=GOLD; G.msgT=99; } }
+    else { G.coast=false; G.state='timeup'; G.wreck=null; G.msg='TIME UP'; G.sub='PRESS ENTER'; G.msgCol=GOLD; G.msgT=99; saveHi(); } }
   if(G.msgT<=0) G.sub='';
 }
 function startWreck(type,dir){ G.wreck={type,t:0,dur:type==='flip'?2.5:1.3,dir:dir||1,lift:0,vy:type==='flip'?640:0,ang:0,roll:0}; G.crash=type==='flip'?0.7:0.4;
