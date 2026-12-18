@@ -1103,7 +1103,8 @@ function mellowStep(t,bar,s16,ch,V,SPB,NOTE){ const M=AU.mus, A=AU.ctx;
   if(s16===0) drum('k',t,0.28); if(s16===8) noiseHit(t,0.18,0.05,2500,AU.send||M,'bandpass',0.8);
   if(s16%4===2) noiseHit(t,0.06,0.025,6000,M); }
 function musicTick(until){ if(!AU.ctx) return; const A=AU.ctx; until=until??A.currentTime+0.12;
-  while(AU.next<until){ if(AU.step%16===0){ const s=typeof STAGE==='number'?STAGE:0; AU.mv=(typeof G!=='undefined'&&G.state==='title'&&G.ap==='splash'&&!G.attract)?MV_MELLOW:(MV[s]||MV[0]); AU.spb=SPB0/AU.mv.tempo; if(AU.dly) AU.dly.delayTime.setValueAtTime(AU.spb*3,AU.next); }
+  while(AU.next<until){ if(AU.step%16===0){ const att=typeof G!=='undefined'&&(G.state==='title'||G.demo)&&!G.attract; if(AU.restart){ AU.step=0; AU.restart=false; } if(att&&G.state==='title'&&G.ap==='splash') G.splashBars=(G.splashBars||0)+1;
+      const s=typeof STAGE==='number'?STAGE:0; AU.mv=att?MV_MELLOW:(MV[s]||MV[0]); AU.spb=SPB0/AU.mv.tempo; if(AU.dly) AU.dly.delayTime.setValueAtTime(AU.spb*3,AU.next); }
     if(AU.music&&(typeof G==='undefined'||G.state!=='paused')) musicStep(AU.next,AU.step); AU.next+=AU.spb||SPB0; AU.step++; } }
 // each stage plays the same theme with its own key, tempo, lead sound and groove
 const MV=[
@@ -1188,8 +1189,11 @@ function iniConfirm(){ const n=G.ini; sfx('beep'); n.i++; if(n.i<3) { n.c[n.i]=n
   toTitle(); G.ap='scores'; G.apT=0; G.newRow=k; }
 function iniKey(e){ const ch=e.key&&e.key.length===1?e.key.toUpperCase():''; const k=ch?INI_CH.indexOf(ch):-1; if(k>=0){ G.ini.c[G.ini.i]=k; iniConfirm(); return true; }
   if(e.code==='Backspace'&&G.ini.i>0){ G.ini.i--; return true; } return false; }
-function startDemo(){ G.demo=true; G.auto=true; G.demoT=0; G.input={}; startStage(Math.floor(Math.random()*STAGES.length),0); }
-function endDemo(ap){ G.demo=false; G.auto=false; G.input={}; toTitle(); G.ap=ap||'title'; G.apT=0; }
+function startDemo(){ G.demo=true; G.auto=true; G.demoT=0; G.input={}; const i=Math.floor(Math.random()*STAGES.length); G.demoStage=i; startStage(i,0); }
+function endDemo(ap){ G.demo=false; G.auto=false; G.input={}; toTitle(); if(ap==='splash') toSplash(); else { G.ap=ap||'title'; G.apT=0; } }
+// attract loop: poster (two plays of the slow tune) -> one demo stage (same tune) -> poster
+const SPLASH_BARS=80;
+function toSplash(){ G.state='title'; G.ap='splash'; G.apT=0; G.splashBars=0; AU.restart=true; }
 function drawDemoBanner(){ R(ctx,0,H-48,W,48,'#000000a8'); if((performance.now()/600|0)%2) ctext('DEMO PLAY',64,GOLD,4); ctext('PRESS START TO DRIVE',H-38,'#ffffff',3); }
 function drawScores(){
   const g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#0c0420'); g.addColorStop(1,'#2a0a3c'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
@@ -1213,7 +1217,10 @@ function drawInitials(){ const n=G.ini; R(ctx,W/2-200,120,400,190,'#000000c8'); 
   ctext('LEFT/RIGHT CHOOSE - UP OR ENTER OK',268,'#c8c0e0',1); ctext('OR TYPE YOUR INITIALS',284,'#c8c0e0',1); }
 G.hi=loadTable(DIF)[0].s; G.ap='splash'; G.apT=0;
 function setDiff(d){ d=clamp(d,0,DIFF.length-1); if(d===DIF) return; DIF=d; try{ localStorage.setItem('wedge-diff',DIF); }catch(e){} sfx('beep'); resetCars(); G.hi=loadTable(DIF)[0].s; }
-function newGame(){ startStage(0,0); }
+function newGame(){ musicFadeIn(); startStage(0,0); }
+// leaving the attract screens: fade the slow tune out, then bring the race music in gently from the top
+function musicFadeIn(){ if(!AU.ctx||!AU.mus) return; const A=AU.ctx, t=A.currentTime, g=AU.mus.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001,g.value),t); g.linearRampToValueAtTime(0.0001,t+0.9);
+  AU.fadeUntil=t+0.95; AU.next=Math.max(AU.next,t+0.95); AU.step=0; g.setValueAtTime(0.0001,t+0.95); g.linearRampToValueAtTime(0.5,t+7); }
 function startStage(i,score){ resetCars(); STAGE=i; Object.assign(G,{state:'ready',pos:Math.max(0,STG[i].start-10)*segLen,x:0,speed:0,steer:0,bg:0,time:Math.round(STAGES[i].time*DIFF[DIF].time)+(DIFF[DIF].adj||0),score,lap:0,crash:0,msg:'',msgT:0,ready:0,checked:false,lt:0,lit:0,hold:0.4+Math.random()*1.4,rpm:0,spin:0,boost:0,slow:0,lightsOut:0,smoke:[],lowSpin:false,wreck:null,debris:[],respawn:0,goalT:0,yaw:0,cpNext:0}); G.cps=CPS.filter(c=>c.seg>STG[i].start+5).map(c=>({...c,ext:Math.round(c.ext*DIFF[DIF].time)})); }
 
 function update(dt){
@@ -1222,15 +1229,15 @@ function update(dt){
   if(G.auto&&G.state==='play'){ const s=segOf(G.pos+playerZ); const s2=segOf(G.pos+playerZ+segLen*12); const want=-s.curve*0.12; I.up=!(Math.abs(s2.curve)>1.5&&G.speed/maxSpeed>0.8&&Math.abs(G.x)>0.45); I.left=G.x>want+0.08; I.right=G.x<want-0.08;
     for(let k=10;k>=3;k--) for(const c of segOf(G.pos+playerZ+segLen*k).cars) if(Math.abs(c.off-G.x)<0.5){ I.left=c.off>=G.x; I.right=c.off<G.x; if(c.brk>0&&k<6) I.up=false; } }
   const thr=Math.max(I.up?1:0,I.padThr||0), brk=Math.max(I.down?1:0,I.padBrk||0), up=thr>0.08;
-  if(G.demo){ G.demoT+=dt; if((I.padThr||0)>0.35||Math.abs(I.padSteer||0)>0.5){ endDemo(); return; } if(G.demoT>40||G.state==='timeup'||G.state==='goal'){ endDemo('scores'); return; } }
+  if(G.demo){ G.demoT+=dt; if((I.padThr||0)>0.35||Math.abs(I.padSteer||0)>0.5){ endDemo(); newGame(); return; } if(G.demoT>180||STAGE!==G.demoStage||G.state==='timeup'||G.state==='goal'){ endDemo('splash'); return; } }
   if(G.state==='initials'){ const n=G.ini, L=I.left||(I.padSteer||0)<-0.5, Rr=I.right||(I.padSteer||0)>0.5, U=I.up||(I.padThr||0)>0.5, D=I.down||(I.padBrk||0)>0.5;
     if(!G.iniHeld){ if(L||Rr){ n.c[n.i]=(n.c[n.i]+(Rr?1:-1)+INI_CH.length)%INI_CH.length; sfx('beep'); } else if(U) iniConfirm(); else if(D&&n.i>0) n.i--; }
     G.iniHeld=L||Rr||U||D; G.speed=Math.max(0,G.speed-dt*maxSpeed); updateSmoke(dt); return; }
   if(G.state==='title'){ const L=I.left||(I.padSteer||0)<-0.5, Rr=I.right||(I.padSteer||0)>0.5;
-    G.apT=(G.apT||0)+dt; if(G.ap==='splash'){ if((L||Rr)&&!G.titleHeld){ G.ap='title'; G.apT=0; G.titleHeld=true; return; } G.titleHeld=L||Rr; if(G.apT>20&&!Q.get('shot')){ G.ap='show'; G.apT=0; } return; }
+    G.apT=(G.apT||0)+dt; if(G.ap==='splash'){ if((L||Rr)&&!G.titleHeld){ G.ap='title'; G.apT=0; G.titleHeld=true; return; } G.titleHeld=L||Rr; const live=AU.ctx&&AU.ctx.state==='running'; if((live?(G.splashBars||0)>=SPLASH_BARS:G.apT>SPLASH_BARS*16*SPB0/MV_MELLOW.tempo)&&!Q.get('shot')&&!PAD.cal){ startDemo(); } return; }
     if(G.ap==='show'){ if((L||Rr)&&!G.titleHeld){ G.ap='title'; G.apT=0; G.titleHeld=true; return; } G.titleHeld=L||Rr; if(G.apT>16&&!Q.get('shot')){ G.ap='title'; G.apT=0; return; } G.pos=0; G.x=0; G.speed=maxSpeed*0.35; G.bg+=dt*2; return; }
     if(G.ap==='scores'){ if((L||Rr)&&!G.titleHeld){ G.ap='title'; G.apT=0; G.titleHeld=true; } if(G.apT>10){ G.ap='splash'; G.apT=0; G.newRow=-1; } }
-    else if(G.apT>14&&!PAD.cal&&!Q.get('shot')){ startDemo(); return; }
+    else if(G.apT>14&&!PAD.cal&&!Q.get('shot')){ toSplash(); return; }
     if(G.ap==='title'&&(L||Rr)&&!G.titleHeld){ setDiff(DIF+(Rr?1:-1)); G.apT=0; } G.titleHeld=L||Rr;
     G.pos=(G.pos+dt*maxSpeed*0.55)%((goalSeg-100)*segLen); G.bg+=segOf(G.pos+playerZ).curve*0.55*dt*60; G.x=Math.sin(G.pos/40000)*0.4; G.speed=maxSpeed*0.55; updateCars(dt); return; }
   if(G.state==='paused') return;
@@ -1346,7 +1353,9 @@ function splashWake(){ const quiet=!AU.ctx||AU.ctx.state!=='running'; audioInit(
   if(quiet&&!AU.woke&&G.state==='title'&&G.ap==='splash'&&!G.demo){ AU.woke=true; G.apT=0; return true; } AU.woke=true; return false; }
 addEventListener('keydown',e=>{ if(!/^Key[FMCTG]$/.test(e.code)&&!e.repeat&&splashWake()){ e.preventDefault(); return; } audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume();
   if(PAD.cal&&calKey(e.code)){ e.preventDefault(); return; }
-  if(G.demo&&e.code!=='KeyF'&&e.code!=='KeyM'&&e.code!=='KeyC'&&e.code!=='KeyT'){ e.preventDefault(); if(e.code==='Enter'||e.code==='Space'){ endDemo(); newGame(); } else endDemo(); return; }
+  const sideKey=KEYS[e.code]==='left'||KEYS[e.code]==='right', utilKey=/^Key[FMCTG]$/.test(e.code)||/^(Shift|Control|Alt|Meta|Tab|Escape|F\d+)/.test(e.code);
+  if(G.demo&&!utilKey){ e.preventDefault(); if(sideKey){ endDemo(); G.titleHeld=true; } else { endDemo(); newGame(); } return; }
+  if(G.state==='title'&&G.ap==='splash'&&!utilKey&&!e.repeat&&!sideKey){ e.preventDefault(); newGame(); return; }
   if(G.state==='initials'&&((e.key&&e.key.length===1&&e.code!=='Space')||e.code==='Backspace')&&iniKey(e)){ e.preventDefault(); return; }
   if(G.state==='title'&&(G.ap==='scores'||G.ap==='show'||G.ap==='splash')&&KEYS[e.code]){ G.ap='title'; G.apT=0; G.titleHeld=true; }
   if(KEYS[e.code]){ G.input[KEYS[e.code]]=true; e.preventDefault(); }
@@ -1366,7 +1375,7 @@ addEventListener('keydown',()=>setTouch(false),true);
 addEventListener('gamepadconnected',()=>setTouch(false));
 [['tl','left'],['tr','right'],['tg','up'],['tbk','down']].forEach(([id,k])=>{ const el=document.getElementById(id);
   el.addEventListener('pointerdown',e=>{ e.preventDefault(); G.input[k]=true; }); ['pointerup','pointercancel','pointerleave'].forEach(t=>el.addEventListener(t,()=>G.input[k]=false)); });
-out.addEventListener('pointerdown',()=>{ if(splashWake()) return; audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume(); if(G.demo){ endDemo(); return; } if(G.state==='initials'){ iniConfirm(); return; } if(G.state==='title') newGame(); else if(G.state==='timeup'||G.state==='goal'&&G.speed<maxSpeed*0.3){ if(qualifies()) startInitials(); else toTitle(); } else if(G.state==='paused') G.state='play'; });
+out.addEventListener('pointerdown',()=>{ if(splashWake()) return; audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume(); if(G.demo){ endDemo(); newGame(); return; } if(G.state==='initials'){ iniConfirm(); return; } if(G.state==='title') newGame(); else if(G.state==='timeup'||G.state==='goal'&&G.speed<maxSpeed*0.3){ if(qualifies()) startInitials(); else toTitle(); } else if(G.state==='paused') G.state='play'; });
 
 // ---------- steering wheel / gamepad (browser Gamepad API) ----------
 // Works with USB wheels and pads the browser can see. A setup screen (G key) finds the steering axis and the
@@ -1387,7 +1396,7 @@ function pollPad(){ const p=getPad(); const I=G.input; if(!p) return;
   const pressed=p.buttons.map(b=>b.pressed), skip=new Set([c?.thr?.btn,c?.brk?.btn]); if(!c&&p.mapping==='standard'){ skip.add(6); skip.add(7); skip.add(12); skip.add(13); }
   pressed.forEach((b,i)=>{ if(b&&!PAD.prevBtn[i]&&!skip.has(i)) padButton(i); }); PAD.prevBtn=pressed; }
 function padButton(i){ audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume();
-  if(G.demo){ endDemo(); return; }
+  if(G.demo){ endDemo(); newGame(); return; }
   if(i===9&&(G.state==='play'||G.state==='paused')){ G.state=G.state==='play'?'paused':'play'; return; }
   if(G.state!=='play'&&G.state!=='ready') pressStart(); }
 // ----- setup screen -----
