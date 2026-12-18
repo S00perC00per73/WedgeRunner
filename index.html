@@ -872,25 +872,24 @@ function drawDriver(img,x0,y0){ const h=img.tags&&img.tags.dhead; if(!h) return;
 function drawPassenger(img,x0,y0,G){ const h=img.tags&&img.tags.phead; if(!h) return;
   const r=h.r*1.22, cx=x0+h.x, cy=y0+h.y-r*0.1, t=performance.now()/1000, sp=G.speed/maxSpeed, yawSide=-(G.yaw||0)*0.12;
   headBase(cx,cy,r,'#f6d0b4','#d8a888','#c03050'); headrest(cx,cy,r);
+  // long wavy hair: separate locks growing from all round the back of the head, falling over her shoulders and streaming back in the wind
+  const L=r*(2.3+1.5*sp), amp=r*(0.1+0.42*sp), freq=2.5+15*sp;
+  const dir=[yawSide-0.12+0.1*sp, 0.6+0.25*(1-sp)];
+  const LOCKS=[[-1,0.92,'#b8862a'],[1,0.95,'#b8862a'],[-0.72,1.0,'#d4a43c'],[0.72,0.97,'#d4a43c'],[-0.42,1.05,'#e6bc50'],[0.42,1.02,'#e6bc50'],[-0.14,1.08,'#f2d068'],[0.16,1.04,'#f2d068']];
+  const N=14;
+  LOCKS.forEach(([u,lk,col],k)=>{ const rx=cx+u*r*0.86, ry=cy+r*(0.05+0.3*Math.abs(u)), fan=u*(0.28-0.16*sp);
+    let dx=dir[0]+fan, dy=dir[1]; const dl=Math.hypot(dx,dy); dx/=dl; dy/=dl; const px=-dy, py=dx, len=L*lk*(1-0.12*Math.abs(u));
+    const C=[]; for(let i=0;i<=N;i++){ const q=i/N, w=(Math.sin(q*4.2-t*freq+k*0.9)*amp*q+Math.sin(q*8.5-t*freq*1.6+k*2.1)*amp*0.3*q)*(0.8+0.4*Math.abs(u));
+      C.push([rx+dx*len*q+px*w, ry+dy*len*q*(1-0.12*q*(1-sp))+py*w]); } // gravity curls the ends under at low speed
+    const W=q=>r*(0.42+0.12*(1-Math.abs(u)))*(1-q*0.62)*(1+0.25*Math.sin(q*3.1));
+    const gr=ctx.createLinearGradient(rx,ry,C[N][0],C[N][1]); gr.addColorStop(0,col); gr.addColorStop(1,C3.shadeCol(col,0.8)); ctx.fillStyle=gr; ctx.beginPath();
+    for(let i=0;i<=N;i++){ const q=i/N; ctx.lineTo(C[i][0]-px*W(q),C[i][1]-py*W(q)); } for(let i=N;i>=0;i--){ const q=i/N; ctx.lineTo(C[i][0]+px*W(q),C[i][1]+py*W(q)); } ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='rgba(255,244,190,0.55)'; ctx.lineWidth=Math.max(1,r*0.07); ctx.beginPath(); for(let i=1;i<N-2;i++){ const q=i/N; ctx.lineTo(C[i][0]-px*W(q)*0.3,C[i][1]-py*W(q)*0.3); } ctx.stroke(); });
   // crown: smooth, shiny, swept back from a side parting
   ctx.fillStyle=radial(cx,cy-r*0.1,r,'#fff4b8','#e8c050','#b88a28');
   ctx.beginPath(); ctx.moveTo(cx-r*0.95,cy+r*0.25); ctx.bezierCurveTo(cx-r*1.05,cy-r*0.95,cx+r*1.05,cy-r*0.95,cx+r*0.95,cy+r*0.25); ctx.quadraticCurveTo(cx,cy+r*0.45,cx-r*0.95,cy+r*0.25); ctx.fill();
   ctx.strokeStyle='rgba(255,250,210,0.8)'; ctx.lineWidth=Math.max(1,r*0.1); ctx.beginPath(); ctx.arc(cx-r*0.05,cy-r*0.05,r*0.62,Math.PI*1.15,Math.PI*1.6); ctx.stroke();
   ctx.strokeStyle='rgba(150,100,30,0.6)'; ctx.lineWidth=Math.max(1,r*0.07); ctx.beginPath(); ctx.moveTo(cx+r*0.25,cy-r*0.85); ctx.quadraticCurveTo(cx+r*0.3,cy-r*0.2,cx+r*0.1,cy+r*0.3); ctx.stroke();
-  // long wavy hair streaming back in the wind, over the headrest
-  const L=r*(1.7+2.2*sp), amp=r*(0.16+0.5*sp), freq=2.5+15*sp;
-  const dir=[yawSide-0.2+0.12*sp, 0.55+0.25*(1-sp)]; const dl=Math.hypot(dir[0],dir[1]); dir[0]/=dl; dir[1]/=dl; const perp=[-dir[1],dir[0]];
-  const N=16, wave=(q,ph)=>Math.sin(q*4.5-t*freq+ph)*amp*q+Math.sin(q*9-t*freq*1.6+ph)*amp*0.35*q;
-  const C=[],Lp=[],Rp=[];
-  for(let i=0;i<=N;i++){ const q=i/N, w=wave(q,0); const c=[cx+dir[0]*L*q+perp[0]*w, cy+r*0.1+dir[1]*L*q+perp[1]*w]; C.push(c);
-    const hw=r*(1.0-0.3*q)*(1+0.12*Math.sin(q*7-t*freq*1.3)); Lp.push([c[0]-hw-wave(q,1.7)*0.4,c[1]]); Rp.push([c[0]+hw+wave(q,2.9)*0.4,c[1]]); }
-  const gr=ctx.createLinearGradient(cx-r,cy,cx+r,cy+L); gr.addColorStop(0,'#f6dc78'); gr.addColorStop(0.5,'#e0b448'); gr.addColorStop(1,'#c08a2c');
-  ctx.fillStyle=gr; ctx.beginPath(); ctx.moveTo(Lp[0][0],Lp[0][1]); Lp.forEach(p=>ctx.lineTo(p[0],p[1]));
-  for(let k=0;k<=5;k++){ const u=k/5, ex=Lp[N][0]+(Rp[N][0]-Lp[N][0])*u; ctx.lineTo(ex+Math.sin(t*freq+k)*amp*0.5, C[N][1]+(k%2?r*0.45:0)+Math.sin(t*freq*1.3+k*2)*amp*0.4); }
-  for(let i=N;i>=0;i--) ctx.lineTo(Rp[i][0],Rp[i][1]); ctx.closePath(); ctx.fill();
-  [[-0.6,'#fff0a8',0.14],[-0.3,'#f8e48c',0.12],[0,'#c89430',0.1],[0.3,'#fff0a8',0.1],[0.6,'#b8862a',0.12],[-0.15,'#d8a838',0.1],[0.45,'#f0cc60',0.1]].forEach(([u,col,wd],k)=>{
-    ctx.strokeStyle=col; ctx.lineWidth=Math.max(1,r*wd); ctx.beginPath();
-    for(let i=0;i<N;i++){ const q=i/N, hw=r*(1.0-0.3*q); const p=[C[i][0]+u*hw*1.5+wave(q,k*1.3)*0.3, C[i][1]]; i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]); } ctx.stroke(); });
  }
 // brake lights: brighten the tail lamps and add a red glow
 function brakeGlow(img,x0,y0){ const T=img.tags||{}; ctx.save(); ctx.globalCompositeOperation='lighter';
@@ -968,6 +967,15 @@ function nightPass(k,EM,horizon,G,base){
       const w1=(0.34+q*0.5)*wk, w2=(0.34+q2*0.5)*wk, v=al*k*(fall(q)+fall(q2))/2; if(v<0.004) continue;
       trap(a.y,a.x+a.w*o1,a.w*w1,b.y,b.x+b.w*o2,b.w*w2,'rgba(255,240,200,'+v.toFixed(3)+')',s.clip); } }
   ctx.restore(); ctx.globalAlpha=1; }
+// her arms thrown up in exasperation, waving, while she shakes her head
+function passengerArms(hx,hy,r,e,an){ const cy=hy-r*0.1;
+  for(const s of [-1,1]){ const sw=Math.sin(an*11+s*1.3)*0.18, sx=hx+s*r*1.3, sy=cy+r*1.35, lift=e;
+    const ex=sx+s*r*(1.05+0.2*sw), ey=sy-r*(0.1+0.8*lift), hx2=ex+s*r*(0.35+0.35*sw), hy2=ey-r*(0.4+1.1*lift);
+    ctx.lineCap='round'; ctx.strokeStyle='#c03050'; ctx.lineWidth=r*0.55; ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(ex,ey); ctx.stroke(); // sleeve
+    ctx.strokeStyle='#f6d0b4'; ctx.lineWidth=r*0.4; ctx.beginPath(); ctx.moveTo(ex,ey); ctx.lineTo(hx2,hy2); ctx.stroke(); // forearm
+    ctx.fillStyle='#f6d0b4'; ctx.beginPath(); ctx.ellipse(hx2,hy2-r*0.18,r*0.26,r*0.32,s*0.3,0,Math.PI*2); ctx.fill(); // open palm
+    ctx.strokeStyle='#f6d0b4'; ctx.lineWidth=r*0.1; for(let f=-2;f<=2;f++){ const a=-Math.PI/2+f*0.32+s*0.3; ctx.beginPath(); ctx.moveTo(hx2,hy2-r*0.3); ctx.lineTo(hx2+Math.cos(a)*r*0.55,hy2-r*0.3+Math.sin(a)*r*0.55); ctx.stroke(); }
+    ctx.strokeStyle='rgba(150,90,70,0.6)'; ctx.lineWidth=Math.max(1,r*0.06); ctx.beginPath(); ctx.moveTo(ex,ey); ctx.lineTo(hx2,hy2); ctx.stroke(); } }
 // sunglasses arms over the ears, seen from behind (queued by headBase, drawn on top of the hair)
 let SHADES=[];
 function flushShades(){ for(const [cx,cy,r,her] of SHADES){ ctx.strokeStyle=her?'#d04070':'#0a0a0a'; ctx.lineWidth=Math.max(1.5,r*0.12); ctx.lineCap='round';
@@ -976,7 +984,7 @@ function drawHair(img,x0,y0,G){ SHADES=[]; drawDriver(img,x0,y0); flushShades();
   // after a spin she shakes her head at the driver for a couple of seconds
   const an=G.annoy||0, h=img.tags&&img.tags.phead;
   if(an>0&&h){ const e=Math.min(1,an/0.4)*Math.min(1,(2.4-an)/0.25), a=Math.sin(an*17)*0.2*e, px=x0+h.x, py=y0+h.y+h.r*1.4;
-    ctx.save(); ctx.translate(px+Math.sin(an*17)*h.r*0.18*e,py); ctx.rotate(a); ctx.translate(-px,-py); drawPassenger(img,x0,y0,G); flushShades(); ctx.restore(); }
+    ctx.save(); ctx.translate(px+Math.sin(an*17)*h.r*0.18*e,py); ctx.rotate(a); ctx.translate(-px,-py); drawPassenger(img,x0,y0,G); flushShades(); ctx.restore(); passengerArms(x0+h.x,y0+h.y,h.r*1.22,e,an); }
   else { drawPassenger(img,x0,y0,G); flushShades(); } }
 // ---------- F1-style start lights and rev meter ----------
 function startLights(G){ const P=PX, n=5, bw=22*P, x0=Math.round(W/2-n*bw/2), y0=44*P;
