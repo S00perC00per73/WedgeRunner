@@ -810,7 +810,7 @@ function renderWorld(G){
   const night=nightAt(pSeg), EM=[];
   for(let n=drawDist-1;n>0;n--){ const s=segments[(base.index+n)%segments.length]; if(s.p1.camera.z<=camDepth||!s.clip) continue;
     const items=[];
-    for(const sp of s.sprites) items.push({img:sp.anim?sp.anim[(performance.now()/280|0)%2]:sp.img,off:sp.off,gantry:sp.gantry,k:SCN*(sp.ks||1),pct:0});
+    for(const sp of s.sprites) if(!sp.knock) items.push({img:sp.anim?sp.anim[(performance.now()/280|0)%2]:sp.img,off:sp.off,gantry:sp.gantry,k:SCN*(sp.ks||1),pct:0});
     if(!(G.state==='title'&&G.ap==='show')) for(const cr of s.cars) items.push({frames:cr.img,off:cr.off,k:1,pct:(cr.z%segLen)/segLen,car:cr});
     items.sort((p,q)=>Math.abs(q.off)-Math.abs(p.off)); ctx.globalAlpha=FG>0.01?Math.max(0,1-fogA(n)*1.03):1;
     for(const it of items){ const p1=s.p1.screen,p2=s.p2.screen; const sc=lerp(p1.scale,p2.scale,it.pct), sx=lerp(p1.x,p2.x,it.pct), sy=lerp(p1.y,p2.y,it.pct);
@@ -995,6 +995,29 @@ function carLamps(c,x,y,w,h){ const ty=y+h*0.52, r=Math.max(1.5,w*0.06); ctx.sav
   if(c.ind>0&&(G.lampsOn||(performance.now()/180|0)%2)){ const s=Math.sign(c.tgt-c.lane)||1; blob(x+s*w*0.4,'rgba(255,170,20,1)'); }
   ctx.restore(); }
 function nightAt(s){ return Math.max(s.bi===3?s.bt:s.st===4?1:0, wxOf(s).dusk); }
+
+// ---------- random roadworks: a lane coned off for a stretch, different every game (no traffic lights) ----------
+function coneImg(){ return mk(18,26,(g)=>{ R(g,1,22,16,4,'#1a1a1a'); g.fillStyle='#ff6a10'; g.beginPath(); g.moveTo(9,0); g.lineTo(15,22); g.lineTo(3,22); g.fill();
+  g.fillStyle='#f4f4f4'; g.beginPath(); g.moveTo(6.6,9); g.lineTo(11.4,9); g.lineTo(12.6,14); g.lineTo(5.4,14); g.fill(); g.fillStyle='rgba(255,255,255,0.35)'; g.fillRect(8,2,1.5,19); }); }
+function barrierImg(){ return mk(60,40,(g)=>{ R(g,6,16,3,24,'#444'); R(g,51,16,3,24,'#444'); R(g,0,10,60,12,'#f4f4f4'); g.save(); g.beginPath(); g.rect(0,10,60,12); g.clip(); g.fillStyle='#d82020'; for(let x=-12;x<70;x+=12){ g.beginPath(); g.moveTo(x,22); g.lineTo(x+6,10); g.lineTo(x+12,10); g.lineTo(x+6,22); g.fill(); } g.restore();
+  R(g,26,2,8,8,'#ffb020'); R(g,27,3,3,3,'#fff0a0'); R(g,28,8,4,3,'#333'); }); }
+function worksSignImg(){ return mk(46,66,(g)=>{ R(g,21,30,4,36,'#555'); g.fillStyle='#d01818'; g.beginPath(); g.moveTo(23,0); g.lineTo(46,38); g.lineTo(0,38); g.fill(); g.fillStyle='#fff'; g.beginPath(); g.moveTo(23,7); g.lineTo(39,34); g.lineTo(7,34); g.fill();
+  g.fillStyle='#111'; g.beginPath(); g.arc(20,16,2.5,0,Math.PI*2); g.fill(); g.fillRect(18,19,4,7); g.fillRect(17,26,2,6); g.fillRect(21,26,2,6); g.fillRect(22,20,6,2); g.fillRect(27,20,2,10); g.fillRect(26,29,6,2); g.fillRect(29,27,4,2); g.beginPath(); g.moveTo(10,32); g.lineTo(16,28); g.lineTo(16,32); g.fill(); }); }
+function keepSignImg(dir){ return mk(34,60,(g)=>{ R(g,15,28,4,32,'#555'); g.fillStyle='#fff'; g.beginPath(); g.arc(17,16,16,0,Math.PI*2); g.fill(); g.fillStyle='#1a50c0'; g.beginPath(); g.arc(17,16,14.5,0,Math.PI*2); g.fill();
+  g.save(); g.translate(17,16); g.rotate(dir*Math.PI/4); g.fillStyle='#fff'; g.fillRect(-2,-2,4,12); g.beginPath(); g.moveTo(-7,-1); g.lineTo(0,-10); g.lineTo(7,-1); g.fill(); g.restore(); }); }
+const RWI={cone:coneImg(),bar:barrierImg(),works:worksSignImg(),keep:[keepSignImg(-1),keepSignImg(1)]};
+let RWZ=[]; // zones this game: {a,b,side}
+function addRoadworks(seed){ for(const sg of segments) if(sg.sprites.some(p=>p.rw)) sg.sprites=sg.sprites.filter(p=>!p.rw); RWZ=[];
+  const r=rng(seed), N=segments.length, busy=n=>STG.some(g=>Math.abs(n-g.start)<120)||(typeof CPS!=='undefined'&&CPS.some(c=>Math.abs(n-c.seg)<70))||n<200||n>goalSeg-200;
+  for(let i=0;i<STG.length;i++){ const g0=STG[i].start, g1=i+1<STG.length?STG[i+1].start:goalSeg, count=1+(r()<0.5?1:0);
+    for(let k=0;k<count;k++){ for(let tries=0;tries<30;tries++){ const L=70+Math.floor(r()*50), a=g0+150+Math.floor(r()*(g1-g0-L-300)); if(busy(a)||busy(a+L)||RWZ.some(z=>a<z.b+150&&a+L>z.a-150)) continue;
+      const side=r()<0.5?-1:1; RWZ.push({a,b:a+L,side});
+      const put=(n,o)=>segments[n%N].sprites.push(Object.assign({rw:1,hit:0.5},o));
+      put(a-70,{img:RWI.works,off:-1.35,ks:1.5}); put(a-70,{img:RWI.works,off:1.35,ks:1.5}); put(a-35,{img:RWI.keep[side>0?0:1],off:side*1.3,ks:1.5});
+      for(let n=0;n<=L;n++){ const tin=Math.min(1,n/14), tout=Math.min(1,(L-n)/14), o=side*(0.97-(0.97-0.36)*Math.min(tin,tout));
+        if(n%2===0) put(a+n,{img:RWI.cone,off:o,ks:0.55,cone:1}); if(n>16&&n<L-16&&n%12===0) put(a+n,{img:RWI.bar,off:side*0.68,ks:0.8,cone:1}); }
+      break; } } } }
+function rwZone(n){ for(const z of RWZ) if(n>=z.a&&n<=z.b) return z; return null; }
 // ---------- weather and time of day: rain over Green Hills, fog and sunset on Alpine Pass (then night in the city) ----------
 const wramp=(i,a,b)=>clamp((i-a)/(b-a),0,1);
 let WX_ON=(()=>{ try{ return localStorage.getItem('wedge-wx')!=='0'; }catch(e){ return true; } })(); const WX_NONE={rain:0,fog:0,dusk:0};
@@ -1293,7 +1316,7 @@ function iniConfirm(){ const n=G.ini; sfx('beep'); n.i++; if(n.i<3) { n.c[n.i]=n
   toTitle(); G.ap='scores'; G.apT=0; G.newRow=k; }
 function iniKey(e){ const ch=e.key&&e.key.length===1?e.key.toUpperCase():''; const k=ch?INI_CH.indexOf(ch):-1; if(k>=0){ G.ini.c[G.ini.i]=k; iniConfirm(); return true; }
   if(e.code==='Backspace'&&G.ini.i>0){ G.ini.i--; return true; } return false; }
-function startDemo(){ G.demo=true; G.auto=true; G.demoT=0; G.input={}; const i=Math.floor(Math.random()*STAGES.length); G.demoStage=i; startStage(i,0); }
+function startDemo(){ addRoadworks((Math.random()*1e9)|0); G.demo=true; G.auto=true; G.demoT=0; G.input={}; const i=Math.floor(Math.random()*STAGES.length); G.demoStage=i; startStage(i,0); }
 function endDemo(ap){ G.demo=false; G.auto=false; G.input={}; toTitle(); if(ap==='splash') toSplash(); else { G.ap=ap||'title'; G.apT=0; } }
 // attract loop: poster (60s) -> one demo stage -> showroom -> best drivers -> poster, all to the slow tune
 const SPLASH_BARS=24; // about 60 seconds of the slow tune
@@ -1321,7 +1344,7 @@ function drawInitials(){ const n=G.ini; R(ctx,W/2-200,120,400,190,'#000000c8'); 
   ctext('LEFT/RIGHT CHOOSE - UP OR ENTER OK',268,'#c8c0e0',1); ctext('OR TYPE YOUR INITIALS',284,'#c8c0e0',1); }
 G.hi=loadTable(DIF)[0].s; G.ap='splash'; G.apT=0;
 function setDiff(d){ d=clamp(d,0,DIFF.length-1); if(d===DIF) return; DIF=d; try{ localStorage.setItem('wedge-diff',DIF); }catch(e){} sfx('beep'); resetCars(); G.hi=loadTable(DIF)[0].s; }
-function newGame(){ musicFadeIn(); startStage(0,0); }
+function newGame(){ musicFadeIn(); addRoadworks((Math.random()*1e9)|0); startStage(0,0); }
 // leaving the attract screens: fade the slow tune out, then bring the race music in gently from the top
 function musicFadeIn(){ if(!AU.ctx||!AU.mus) return; const A=AU.ctx, t=A.currentTime, g=AU.mus.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001,g.value),t); g.linearRampToValueAtTime(0.0001,t+0.9);
   AU.fadeUntil=t+0.95; AU.next=Math.max(AU.next,t+0.95); AU.step=0; g.setValueAtTime(0.0001,t+0.95); g.linearRampToValueAtTime(0.5,t+7); }
@@ -1389,6 +1412,9 @@ function update(dt){
   if(G.respawn>0) G.respawn-=dt; if(G.annoy>0) G.annoy-=dt;
   if(Math.abs(G.x)>1&&!G.wreck&&!(G.respawn>0)){ for(const sp2 of pSeg.sprites){ if(sp2.gantry) continue; const sw=sp2.img.width*SCN*(sp2.ks||1)*camH/(roadW*W/2)*sp2.hit;
       if(Math.abs(G.x-sp2.off)<(PLAYER_W+sw)/2*0.9){ const v=G.speed/maxSpeed; if(v>0.6){ startWreck('flip',-Math.sign(G.x)); G.speed=maxSpeed*0.3; } else { if(v>0.15) startWreck('spin',-Math.sign(G.x)); G.speed=Math.min(G.speed,maxSpeed/8); } G.pos=Math.max(0,G.pos-segLen*0.5); G.x=lerp(G.x,Math.sign(G.x)*0.9,0.5); break; } } }
+  // roadworks: clipping a cone or barrier knocks it over and costs a little speed
+  if(G.state==='play'&&!G.wreck){ for(const sp2 of pSeg.sprites){ if(!sp2.cone||sp2.knock) continue; if(Math.abs(G.x-sp2.off)<(sp2.img===RWI.bar?0.3:0.2)){ sp2.knock=1; G.speed*=sp2.img===RWI.bar?0.7:0.88; sfx('bump'); G.crash=0.15;
+    (G.debris=G.debris||[]).push(...Array.from({length:4},()=>({x:(sp2.off-G.x)*120+(Math.random()-0.5)*20,y:-10,vx:(Math.random()-0.5)*160,vy:-140-Math.random()*80,r:0,vr:(Math.random()-0.5)*12,s:5+Math.random()*4,c:Math.random()<0.6?'#ff6a10':'#f4f4f4'}))); } } }
   // traffic collisions
   if(!G.wreck&&!(G.respawn>0)) for(const c of pSeg.cars){ if(c.relPrev!=null&&c.relPrev<-segLen*0.1&&c.relNow<-segLen*0.1) continue; /* a car that was already behind you can't hit you */ if(G.speed>c.speed&&Math.abs(G.x-c.off)<(PLAYER_W+c.w)/2*0.85){ const cl=(G.speed-c.speed)/maxSpeed, dir=c.off>G.x?-1:1;
       if(cl>0.6){ startWreck('flip',dir); G.speed=c.speed*0.5; } else if(cl>0.35){ startWreck('spin',dir); G.speed=c.speed*0.8; } else { G.speed=c.speed*(c.speed/G.speed); sfx('bump'); G.crash=0.25; }
@@ -1447,6 +1473,8 @@ function updateCars(dt){ const D=DIFF[DIF];
       if(c.ind>0){ c.ind-=dt; if(c.ind<=0){ c.ind=0; c.lane=c.tgt; } }
       if(c.off!==c.lane){ const d=c.lane-c.off, s=dt*0.55; c.off=Math.abs(d)<s?c.lane:c.off+Math.sign(d)*s; }
       if(c.brk>0){ c.brk-=dt; c.speed=Math.max(c.base*0.5,c.speed-maxSpeed*0.35*dt); } else if(!c.hold) c.speed=Math.min(c.base,c.speed+maxSpeed*0.12*dt); }
+    // roadworks ahead: traffic in the coned-off lane moves over in good time
+    if(c.lane!=null&&RWZ.length){ const n=Math.floor(c.z/segLen), z=rwZone(n+20)||rwZone(n); if(z&&c.lane*z.side>0.3){ c.lane-=z.side*0.66; c.tgt=c.lane; c.ind=0; } }
     const nw=segOf(c.z); if(old!==nw){ const i=old.cars.indexOf(c); if(i>=0) old.cars.splice(i,1); nw.cars.push(c); } }
 }
 
@@ -1697,6 +1725,7 @@ function frame(){
 }
 if(Q.get('dbg')) window.__ev=s=>eval(s); // test hook
 if(Q.get('shot')){ // static frame for screenshots
+  if(Q.get('rw')) addRoadworks(+Q.get('rw'));
   const st=Q.get('shot'); G.pos=+(Q.get('pos')||6000)+(Q.get('stage')?STG[+Q.get('stage')-1].start*segLen:0); if(Q.get('seg')) G.pos=+Q.get('seg')*segLen; STAGE=segOf(G.pos+playerZ).st; G.x=+(Q.get('px')||-0.1); G.speed=maxSpeed*0.94; G.score=1204350; G.time=48; G.lap=7.31; G.bg=+(Q.get('bg')||0);
   G.steer=+(Q.get('steer')||0); G.state=st==='title'?'title':'play'; resetCars();
   for(const c of cars){ const i=segOf(c.z).cars.indexOf(c); segOf(c.z).cars.splice(i,1); }
