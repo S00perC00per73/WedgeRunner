@@ -1334,7 +1334,12 @@ function update(dt){
   // out of time: no more throttle, but if you're still rolling and make it over the next line you get the extra time and carry on
   if(G.coast&&G.time>0) G.coast=false;
   if(G.state==='play'&&G.time<=0){ G.time=0;
-    if(G.speed>maxSpeed*0.03||G.wreck){ if(!G.coast){ G.coast=true; G.msg='OUT OF TIME!'; G.sub='ROLL FOR THE LINE!'; G.msgCol=GOLD; G.msgT=99; } }
+    if(G.speed>maxSpeed*0.03||G.wreck){ G.coast=true;
+      // only shout about it if the next line is within rolling distance
+      const cpn=G.cps&&G.cps[G.cpNext], line=cpn?Math.min(cpn.seg,goalSeg):goalSeg, dist=line-seg, reach=G.speed*G.speed/(2*-decel)/segLen;
+      const near=dist>0&&dist<=reach*1.3+8&&!G.wreck;
+      if(near&&G.msg!=='OUT OF TIME!'){ G.msg='OUT OF TIME!'; G.sub='ROLL FOR THE LINE!'; G.msgCol=GOLD; G.msgT=99; }
+      else if(!near&&G.msg==='OUT OF TIME!'){ G.msg=''; G.sub=''; G.msgT=0; } }
     else { G.coast=false; G.state='timeup'; G.wreck=null; G.msg='TIME UP'; G.sub='PRESS ENTER'; G.msgCol=GOLD; G.msgT=99; saveHi(); } }
   if(G.msgT<=0) G.sub='';
 }
