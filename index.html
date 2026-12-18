@@ -951,6 +951,43 @@ function faceHead(x,y,r,driver,side,back){ const cx=x, cy=y-r*0.1, front=Math.ma
     if(front<0.3){ ctx.beginPath(); ctx.moveTo(fx+vis[0]*ex,cy-r*0.04); ctx.lineTo(cx+side*r*0.6,cy+r*0.02); ctx.stroke(); }
     ell(fx,cy+r*0.2,r*0.07,r*0.12,skinD); ell(fx,cy+r*0.48,r*0.12,r*0.14,'#7a2020'); }
 }
+// ---------- ending scene after the final line (Steve picked the sunset beach) ----------
+// ---------- ending scenes: which one you get depends on how much time you had left at the finish ----------
+const ENDCAR={};
+function endCar(kind){ if(ENDCAR[kind]) return ENDCAR[kind];
+  const yaw=[0.62,3.62,2.5][kind], popup=kind===1, f=[560,540,540][kind];
+  return ENDCAR[kind]=Object.assign(C3.render(tr7Model({popup}),yaw,{f,pitch:0.13}),{yaw,roll:0}); }
+function stripeSun(x,y,r,t,horizon){ ctx.save(); ctx.beginPath(); ctx.rect(0,0,W,horizon); ctx.clip();
+  const gr=ctx.createLinearGradient(0,y-r,0,y+r); gr.addColorStop(0,'#fff6b0'); gr.addColorStop(0.5,'#ffc050'); gr.addColorStop(1,'#ff6a50'); ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  ctx.globalCompositeOperation='destination-out'; for(let k=0;k<7;k++){ const yy=y-r*0.55+k*r*0.1+((t*4)%(r*0.1)), hh=1+k*0.9; ctx.fillRect(x-r,yy,r*2,hh); } ctx.restore(); }
+function endPalm(x,y,h,lean,t,col){ ctx.save(); ctx.strokeStyle=col; ctx.fillStyle=col; ctx.lineCap='round';
+  const tx=x+lean*h, ty=y-h; ctx.lineWidth=h*0.06; ctx.beginPath(); ctx.moveTo(x,y); ctx.quadraticCurveTo(x+lean*h*0.2,y-h*0.5,tx,ty); ctx.stroke();
+  for(let i=0;i<7;i++){ const a=-Math.PI/2+(i-3)*0.5+Math.sin(t*1.3+i)*0.06, L=h*0.55; ctx.lineWidth=h*0.045; ctx.beginPath(); ctx.moveTo(tx,ty);
+    const mx=tx+Math.cos(a)*L*0.6, my=ty+Math.sin(a)*L*0.6-h*0.06, ex=tx+Math.cos(a)*L, ey=ty+Math.sin(a)*L+L*0.35; ctx.quadraticCurveTo(mx,my,ex,ey); ctx.stroke(); }
+  ctx.restore(); }
+function pixHeart(x,y,s,col){ const P=['.11.11.','1111111','1111111','.11111.','..111..','...1...']; ctx.fillStyle=col; P.forEach((row,j)=>[...row].forEach((c,i)=>{ if(c==='1') ctx.fillRect(x+(i-3.5)*s,y+j*s,s,s); })); }
+function endBanner(title,sub,col,t){ const y=36; ctext(title,y,col,4); ctext(sub,y+46,'#ffffff',2); }
+function drawEnding(kind,t,info){ info=info||{left:0,score:0};
+  ctx.save(); ctx.imageSmoothingEnabled=true;
+  if(kind===0){ // SUNSET BEACH
+    const hz=250; let gr=ctx.createLinearGradient(0,0,0,hz); gr.addColorStop(0,'#1c1040'); gr.addColorStop(0.45,'#7a2c78'); gr.addColorStop(0.8,'#e8506a'); gr.addColorStop(1,'#ffb060'); ctx.fillStyle=gr; ctx.fillRect(0,0,W,hz);
+    for(let i=0;i<5;i++){ ctx.fillStyle='rgba(255,140,170,0.35)'; ctx.fillRect(((i*173+t*6)%(W+200))-100,90+i*24,120+i*20,3); }
+    stripeSun(440,hz+10,78,t,hz);
+    gr=ctx.createLinearGradient(0,hz,0,320); gr.addColorStop(0,'#5a2c7a'); gr.addColorStop(1,'#2a1a58'); ctx.fillStyle=gr; ctx.fillRect(0,hz,W,70);
+    for(let k=0;k<14;k++){ const yy=hz+3+k*5, w=(70-k*3.5)*(1+0.15*Math.sin(t*2+k)); ctx.fillStyle='rgba(255,190,90,'+(0.8-k*0.05).toFixed(2)+')'; ctx.fillRect(440-w+Math.sin(t*1.5+k*1.7)*6,yy,w*2,2); }
+    for(let k=0;k<24;k++){ const xx=(k*97+t*14)%W, yy=hz+8+(k*37)%60; ctx.fillStyle='rgba(255,220,240,0.25)'; ctx.fillRect(xx,yy,10,1); }
+    // waves breaking on the sand
+    gr=ctx.createLinearGradient(0,320,0,H); gr.addColorStop(0,'#f0b878'); gr.addColorStop(1,'#b87048'); ctx.fillStyle=gr; ctx.fillRect(0,318,W,H-318);
+    const sw=Math.sin(t*0.9)*6; ctx.fillStyle='rgba(255,240,230,0.75)'; ctx.beginPath(); ctx.moveTo(0,320+sw); for(let x=0;x<=W;x+=20) ctx.lineTo(x,320+sw+Math.sin(x*0.05+t*2)*3); ctx.lineTo(W,312); ctx.lineTo(0,312); ctx.fill();
+    endPalm(40,330,190,0.12,t,'#2a1230'); endPalm(110,320,140,-0.06,t+1,'#341838'); endPalm(600,330,210,-0.15,t+2,'#2a1230');
+    const im=endCar(0), x0=270-im.ax, y0=392-im.ay; ctx.drawImage(im,x0,y0); drawCrashHeads(im,x0,y0);
+    const T=im.tags; if(T.phead&&T.dhead){ const hx=x0+(T.phead.x+T.dhead.x)/2, hy=y0+Math.min(T.phead.y,T.dhead.y)-T.phead.r*2.5; for(let i=0;i<3;i++){ const q=((t*0.5+i/3)%1); ctx.globalAlpha=1-q; pixHeart(hx+Math.sin(q*6+i)*10,hy-q*70,3,'#ff5aa8'); } ctx.globalAlpha=1; }
+    endBanner('A PERFECT DRIVE!','SUNSET BEACH - '+info.left.toFixed(1)+' SECONDS TO SPARE',GOLD,t);
+  }
+  ctext('SCORE '+Math.floor(info.score),112,'#ffffff',2);
+  ctx.restore(); }
+// text centred on x (ctext always centres on the screen)
+function ctext2(s,x,y,col,sc){ ctx.save(); ctx.translate(x-W/2,0); ctext(s,y,col,sc); ctx.restore(); }
 // ---------- Night City: darkness, headlights, lit windows, street lamps and tail lights ----------
 function carLamps(c,x,y,w,h){ const ty=y+h*0.52, r=Math.max(1.5,w*0.06); ctx.save(); ctx.globalCompositeOperation='lighter';
   const blob=(tx,col)=>{ const R2=r*4; const gr=ctx.createRadialGradient(tx,ty,0,tx,ty,R2); gr.addColorStop(0,col); gr.addColorStop(0.25,col); gr.addColorStop(1,'rgba(0,0,0,0)'); ctx.fillStyle=gr; ctx.fillRect(tx-R2,ty-R2,R2*2,R2*2); ctx.globalCompositeOperation='source-over'; ctx.fillStyle=col; ctx.fillRect(tx-r*0.9,ty-r*0.6,r*1.8,r*1.2); ctx.globalCompositeOperation='lighter'; };
@@ -1344,7 +1381,7 @@ function update(dt){
     G.time-=dt; G.lap+=dt; G.score+=G.speed*dt*0.5;
   } else { // goal / time up: coast to a stop
     G.braking=false;
-    if(G.state==='goal') G.goalT+=dt;
+    if(G.state==='goal'){ G.goalT+=dt; if(G.goalT>3&&!G.endLeft) G.endLeft=G.finishLeft||0; if(G.goalT>15&&!G.demo){ if(qualifies()) startInitials(); else toTitle(); } }
     G.steer=0; G.speed+=decel*dt*(G.state==='goal'?0.6:1.5); G.x=lerp(G.x,0,dt);
   }
   if((G.x<-1||G.x>1)&&G.speed>offRoadLimit*(DIFF[DIF].offroad>1.5?0.8:1)) G.speed+=offRoadDecel*DIFF[DIF].offroad*dt;
@@ -1364,7 +1401,7 @@ function update(dt){
   if(G.state==='play'||G.state==='title'){ const ns=segments[Math.min(seg,segments.length-1)].st; if(G.state==='title') STAGE=ns; }
   const cp=G.cps&&G.cps[G.cpNext]; if(G.state==='play'&&cp&&seg>=cp.seg){ G.cpNext++; (G.cplog=G.cplog||[]).push(cp.seg+':'+G.time.toFixed(1)); G.time+=cp.ext; G.msgCol=PINK; G.msgT=2.6; sfx('check');
     if(cp.stage!=null){ STAGE=cp.stage; G.msg='STAGE '+(cp.stage+1)+' - '+STAGES[cp.stage].name; G.sub='EXTENDED PLAY  +'+cp.ext+' SECONDS'; } else { G.msg='EXTENDED PLAY'; G.sub='+'+cp.ext+' SECONDS'; } }
-  if(G.state==='play'&&seg>=goalSeg){ G.state='goal'; G.goalT=0; G.wreck=null; const bonus=Math.ceil(G.time)*50000; G.score+=bonus; G.msg='ALL STAGES CLEAR!'; G.sub='TIME BONUS '+bonus; G.msgCol=LIME; G.msgT=99; sfx('check'); saveHi(); }
+  if(G.state==='play'&&seg>=goalSeg){ G.state='goal'; G.goalT=0; G.endLeft=0; G.finishLeft=G.time; G.wreck=null; const bonus=Math.ceil(G.time)*50000; G.score+=bonus; G.msg='ALL STAGES CLEAR!'; G.sub='TIME BONUS '+bonus; G.msgCol=LIME; G.msgT=99; sfx('check'); saveHi(); }
   // out of time: no more throttle, but if you're still rolling and make it over the next line you get the extra time and carry on
   if(G.coast&&G.time>0) G.coast=false;
   if(G.state==='play'&&G.time<=0){ G.time=0;
@@ -1654,7 +1691,8 @@ function frame(){
   if(G.state==='paused'&&!PAD.cal){ R(ctx,0,0,W,H,'#00000080'); ctext('PAUSED',H/2-10*PX,GOLD,3*PX); ctext('G - WHEEL SETUP',H/2+20*PX,'#c8c0e0',PX); }
   if(PAD.cal) drawCal();
   if(PAD.toast>0){ PAD.toast-=1/60; ctext(PAD.msg,H-34*PX,CYAN,PX*2); }
-  if(G.state==='goal'&&G.speed<maxSpeed*0.3&&(performance.now()/500|0)%2) ctext('PRESS ENTER',150*PX,'#ffffff',2*PX);
+  if(G.state==='goal'&&G.goalT>3&&!G.demo){ const f=Math.min(1,(G.goalT-3)/0.8); drawEnding(0,performance.now()/1000,{left:G.endLeft,score:G.score}); if(f<1){ R(ctx,0,0,W,H,'rgba(0,0,0,'+(1-f).toFixed(3)+')'); } if(G.goalT>6&&(performance.now()/500|0)%2) ctext('PRESS ENTER',H-22,'#ffffff',2); }
+  else if(G.state==='goal'&&G.speed<maxSpeed*0.3&&(performance.now()/500|0)%2) ctext('PRESS ENTER',150*PX,'#ffffff',2*PX);
   present();
 }
 if(Q.get('dbg')) window.__ev=s=>eval(s); // test hook
