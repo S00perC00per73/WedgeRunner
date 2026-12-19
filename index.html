@@ -1649,6 +1649,8 @@ function drawInitials(){ const n=G.ini; R(ctx,W/2-200,120,400,190,'#000000c8'); 
   ctext('LEFT/RIGHT CHOOSE - UP OR ENTER OK',268,'#c8c0e0',1); ctext('OR TYPE YOUR INITIALS',284,'#c8c0e0',1); }
 G.hi=loadTable(DIF)[0].s; G.ap='splash'; G.apT=0;
 function setDiff(d){ d=clamp(d,0,DIFF.length-1); if(d===DIF) return; DIF=d; try{ localStorage.setItem('wedge-diff',DIF); }catch(e){} sfx('beep'); resetCars(); G.hi=loadTable(DIF)[0].s; }
+// from the attract screens (poster, demo, showroom, best drivers) any key/click/button opens the title menu first (Steve's ask)
+function toMenu(){ if(G.demo) endDemo(); else { G.state='title'; G.ap='title'; G.apT=0; } G.titleHeld=true; }
 function newGame(){ musicFadeIn(); addRoadworks((Math.random()*1e9)|0); startStage(0,0); }
 // leaving the attract screens: fade the slow tune out, then bring the race music in gently from the top
 function musicFadeIn(){ if(!AU.ctx||!AU.mus) return; const A=AU.ctx, t=A.currentTime, g=AU.mus.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001,g.value),t); g.linearRampToValueAtTime(0.0001,t+0.9);
@@ -1662,7 +1664,7 @@ function update(dt){
     for(let k=10;k>=3;k--) for(const c of segOf(G.pos+playerZ+segLen*k).cars) if(Math.abs(c.off-G.x)<0.5){ I.left=c.off>=G.x; I.right=c.off<G.x; if(c.brk>0&&k<6) I.up=false; } }
   if(G.auto&&G.state==='play'){ const v=G.speed/maxSpeed; if(G.gear===0&&v>0.52) setGear(1); else if(G.gear===1&&v<0.3) setGear(0); }
   const thr=G.coast?0:Math.max(I.up?1:0,I.padThr||0), brk=Math.max(I.down?1:0,I.padBrk||0), up=thr>0.08;
-  if(G.demo){ G.demoT+=dt; if((I.padThr||0)>0.35||Math.abs(I.padSteer||0)>0.5){ endDemo(); newGame(); return; } if(G.demoT>180||STAGE!==G.demoStage||G.state==='timeup'||G.state==='goal'){ endDemo('show'); return; } }
+  if(G.demo){ G.demoT+=dt; if((I.padThr||0)>0.35||Math.abs(I.padSteer||0)>0.5){ toMenu(); return; } if(G.demoT>180||STAGE!==G.demoStage||G.state==='timeup'||G.state==='goal'){ endDemo('show'); return; } }
   if(G.state==='initials'){ const n=G.ini, L=I.left||(I.padSteer||0)<-0.5, Rr=I.right||(I.padSteer||0)>0.5, U=I.up||(I.padThr||0)>0.5, D=I.down||(I.padBrk||0)>0.5;
     if(!G.iniHeld){ if(L||Rr){ n.c[n.i]=(n.c[n.i]+(Rr?1:-1)+INI_CH.length)%INI_CH.length; sfx('beep'); } else if(U) iniConfirm(); else if(D&&n.i>0) n.i--; }
     G.iniHeld=L||Rr||U||D; G.speed=Math.max(0,G.speed-dt*maxSpeed); updateSmoke(dt); return; }
@@ -1863,15 +1865,15 @@ function toggleFS(){ const d=document; if(d.fullscreenElement||d.webkitFullscree
   Promise.resolve(rq.call(el)).catch(()=>{ PAD.toast=4; PAD.msg='FULLSCREEN BLOCKED - OPEN THE GAME FILE DIRECTLY'; }); }
 document.getElementById('fs').addEventListener('click',e=>{ e.stopPropagation(); toggleFS(); });
 addEventListener('fullscreenchange',()=>{ document.body.classList.toggle('isfs',!!document.fullscreenElement); fit(); });
-function pressStart(){ if(G.demo){ endDemo(); newGame(); return; } if(G.state==='initials'){ iniConfirm(); return; } if(G.state==='title') newGame(); else if(G.state==='timeup'||(G.state==='goal'&&G.speed<maxSpeed*0.3)){ if(qualifies()) startInitials(); else toTitle(); } else if(G.state==='paused') G.state='play'; }
+function pressStart(){ if(G.demo){ toMenu(); return; } if(G.state==='initials'){ iniConfirm(); return; } if(G.state==='title'){ if(G.ap==='title') newGame(); else toMenu(); } else if(G.state==='timeup'||(G.state==='goal'&&G.speed<maxSpeed*0.3)){ if(qualifies()) startInitials(); else toTitle(); } else if(G.state==='paused') G.state='play'; }
 // browsers only allow sound after a key or click: on the splash screen the first one just starts the music
 function splashWake(){ const quiet=!AU.ctx||AU.ctx.state!=='running'; audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume();
   if(quiet&&!AU.woke&&G.state==='title'&&G.ap==='splash'&&!G.demo){ AU.woke=true; G.apT=0; return true; } AU.woke=true; return false; }
 addEventListener('keydown',e=>{ if(!/^Key[FMCTG]$/.test(e.code)&&!e.repeat&&splashWake()){ e.preventDefault(); return; } audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume();
   if(PAD.cal&&calKey(e.code)){ e.preventDefault(); return; }
   const sideKey=KEYS[e.code]==='left'||KEYS[e.code]==='right', utilKey=/^Key[FMCTG]$/.test(e.code)||/^(Shift|Control|Alt|Meta|Tab|Escape|F\d+)/.test(e.code);
-  if(G.demo&&!utilKey){ e.preventDefault(); if(sideKey){ endDemo(); G.titleHeld=true; } else { endDemo(); newGame(); } return; }
-  if(G.state==='title'&&(G.ap==='splash'||G.ap==='show'||G.ap==='scores')&&!utilKey&&!e.repeat&&!sideKey){ e.preventDefault(); newGame(); return; }
+  if(G.demo&&!utilKey){ e.preventDefault(); toMenu(); return; }
+  if(G.state==='title'&&(G.ap==='splash'||G.ap==='show'||G.ap==='scores')&&!utilKey&&!e.repeat){ e.preventDefault(); toMenu(); return; }
   if(G.state==='initials'&&((e.key&&e.key.length===1&&e.code!=='Space')||e.code==='Backspace')&&iniKey(e)){ e.preventDefault(); return; }
   if(G.state==='title'&&(G.ap==='scores'||G.ap==='show'||G.ap==='splash')&&KEYS[e.code]){ G.ap='title'; G.apT=0; G.titleHeld=true; }
   if(KEYS[e.code]){ G.input[KEYS[e.code]]=true; e.preventDefault(); }
@@ -1893,9 +1895,9 @@ addEventListener('gamepadconnected',()=>setTouch(false));
 document.getElementById('tgear').addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); setGear(1-(G.gear||0)); });
 [['tl','left'],['tr','right'],['tg','up'],['tbk','down']].forEach(([id,k])=>{ const el=document.getElementById(id);
   el.addEventListener('pointerdown',e=>{ e.preventDefault(); G.input[k]=true; }); ['pointerup','pointercancel','pointerleave'].forEach(t=>el.addEventListener(t,()=>G.input[k]=false)); });
-out.addEventListener('pointerdown',e=>{ if(splashWake()) return; audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume(); if(G.demo){ endDemo(); newGame(); return; } if(G.state==='initials'){ iniConfirm(); return; }
+out.addEventListener('pointerdown',e=>{ if(splashWake()) return; audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume(); if(G.demo){ toMenu(); return; } if(G.state==='initials'){ iniConfirm(); return; }
   if(G.state==='title'&&G.ap==='title'){ const b=out.getBoundingClientRect(), mx=(e.clientX-b.left)/b.width*W, my=(e.clientY-b.top)/b.height*H; const hit=tourCards(TCARD_Y).findIndex(([x,y,w,h])=>mx>=x&&mx<x+w&&my>=y&&my<y+h); if(hit>=0&&hit!==TOUR){ sfx('beep'); setTour(hit,true); G.pos=0; G.trow=0; G.apT=0; return; } }
-  if(G.state==='title') newGame(); else if(G.state==='timeup'||G.state==='goal'&&G.speed<maxSpeed*0.3){ if(qualifies()) startInitials(); else toTitle(); } else if(G.state==='paused') G.state='play'; });
+  if(G.state==='title'){ if(G.ap==='title') newGame(); else toMenu(); } else if(G.state==='timeup'||G.state==='goal'&&G.speed<maxSpeed*0.3){ if(qualifies()) startInitials(); else toTitle(); } else if(G.state==='paused') G.state='play'; });
 
 // ---------- steering wheel / gamepad (browser Gamepad API) ----------
 // Works with USB wheels and pads the browser can see. A setup screen (G key) finds the steering axis and the
@@ -1916,7 +1918,7 @@ function pollPad(){ const p=getPad(); const I=G.input; if(!p) return;
   const pressed=p.buttons.map(b=>b.pressed), skip=new Set([c?.thr?.btn,c?.brk?.btn]); if(!c&&p.mapping==='standard'){ skip.add(6); skip.add(7); skip.add(12); skip.add(13); }
   pressed.forEach((b,i)=>{ if(b&&!PAD.prevBtn[i]&&!skip.has(i)) padButton(i); }); PAD.prevBtn=pressed; }
 function padButton(i){ audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume();
-  if(G.demo){ endDemo(); newGame(); return; }
+  if(G.demo){ toMenu(); return; }
   if(i===9&&(G.state==='play'||G.state==='paused')){ G.state=G.state==='play'?'paused':'play'; return; }
   if((G.state==='play'||G.state==='ready')&&i!==8&&i!==9){ setGear(i===4?0:i===5?1:1-(G.gear||0)); return; }
   if(G.state!=='play'&&G.state!=='ready') pressStart(); }
