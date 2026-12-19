@@ -345,7 +345,8 @@ const scr=document.createElement('canvas'); scr.width=W; scr.height=H;
 const ctx=scr.getContext('2d'); ctx.imageSmoothingEnabled=false;
 const out=document.getElementById('out'); out.width=W*2; out.height=H*2;
 const octx=out.getContext('2d'); octx.imageSmoothingEnabled=false;
-let scanlines = Q.get('scan')!=='0';
+let scanlines = Q.get('scan')!=='0'&&(()=>{ try{ return localStorage.getItem('wedge-scan')!=='0'; }catch(e){ return true; } })();
+function setScan(on){ scanlines=on; try{ localStorage.setItem('wedge-scan',on?'1':'0'); }catch(e){} }
 
 function fit(){ const fs=!!document.fullscreenElement; const s=Math.min(innerWidth/W, (innerHeight-(fs?0:24))/H); out.style.width=Math.floor(W*s)+'px'; out.style.height=Math.floor(H*s)+'px'; }
 addEventListener('resize',fit); fit();
@@ -1675,11 +1676,14 @@ function update(dt){
     else if(G.apT>14&&!PAD.cal&&!Q.get('shot')){ toSplash(); return; }
     const U=I.up||(I.padThr||0)>0.5, D=I.down||(I.padBrk||0)>0.5, UD=U||D;
     // title menu: up/down picks a row (track set, difficulty, weather), left/right changes it
-    if(G.ap==='title'&&UD&&!G.titleHeld){ G.trow=((G.trow||0)+(D?1:2))%3; sfx('beep'); G.apT=0; }
+    if(G.ap==='title'&&UD&&!G.titleHeld){ G.trow=((G.trow||0)+(D?1:TROWS-1))%TROWS; sfx('beep'); G.apT=0; }
     if(G.ap==='title'&&(L||Rr)&&!G.titleHeld){ const d=Rr?1:-1, row=G.trow||0; G.apT=0;
       if(row===0){ const t=clamp(TOUR+d,0,TOURS.length-1); if(t!==TOUR){ sfx('beep'); setTour(t,true); G.pos=0; } }
       else if(row===1) setDiff(DIF+d);
-      else { WX_ON=!WX_ON; try{ localStorage.setItem('wedge-wx',WX_ON?'1':'0'); }catch(e){} sfx('beep'); } }
+      else if(row===2){ WX_ON=!WX_ON; try{ localStorage.setItem('wedge-wx',WX_ON?'1':'0'); }catch(e){} sfx('beep'); }
+      else if(row===3){ TILT_ON=!TILT_ON; try{ localStorage.setItem('wedge-tilt',TILT_ON?'1':'0'); }catch(e){} sfx('beep'); }
+      else if(row===4){ setScan(!scanlines); sfx('beep'); }
+      else if(row===5){ sfx('beep'); startCal(); } }
     G.titleHeld=L||Rr||UD;
     G.pos=(G.pos+dt*maxSpeed*0.55)%((goalSeg-100)*segLen); G.bg+=segOf(G.pos+playerZ).curve*0.55*dt*60; G.x=Math.sin(G.pos/40000)*0.4; G.speed=maxSpeed*0.55; updateCars(dt); return; }
   if(G.state==='paused') return;
@@ -1799,20 +1803,32 @@ function updateCars(dt){ const D=DIFF[DIF];
 }
 
 // ---------- screens ----------
+// title menu rows under the track cards: [label, ()=>[value, colour, can go left, can go right]]
+const TROWS_OPT=[
+ ['DIFFICULTY',()=>[DIF===2?'ARCADE':DIFF[DIF].name,DIF===2?PINK:DIF===1?GOLD:LIME,DIF>0,DIF<2]],
+ ['WEATHER',()=>[WX_ON?'ON':'OFF',WX_ON?'#a8e0ff':'#9090a8',true,true]],
+ ['HORIZON TILT',()=>[TILT_ON?'ON':'OFF',TILT_ON?'#a8e0ff':'#9090a8',true,true]],
+ ['SCANLINES',()=>[scanlines?'ON':'OFF',scanlines?'#a8e0ff':'#9090a8',true,true]],
+ ['WHEEL / PAD',()=>['SET UP',LIME,false,true]] ], TROWS=TROWS_OPT.length+1;
 function drawTitle(){
   R(ctx,0,0,W,H,'#00000040');
   const y0=46*PX, row=G.trow||0;
   drawLogoImg(y0-30,W-50);
   const arrows=(yy,hw,col,canL,canR,k)=>{ ctx.fillStyle=typeof col==='function'?col(3):col; for(const sd of [-1,1]){ if((sd<0&&!canL)||(sd>0&&!canR)) continue; const ax=W/2+sd*hw, ay=yy+10*k; ctx.beginPath(); ctx.moveTo(ax+sd*8*k,ay); ctx.lineTo(ax-sd*4*k,ay-12*k); ctx.lineTo(ax-sd*4*k,ay+12*k); ctx.fill(); } };
-  const opt=(r,label,yy,col,sc,canL,canR)=>{ const on=r===row; ctx.globalAlpha=on?1:0.55; ctext(label,yy,col,sc); ctx.globalAlpha=1; if(on) arrows(yy,tw(label,sc)/2+14*PX,col,canL,canR,sc/3); };
   // track set: two postcard icons side by side, pick with left/right or tap one
   drawTourCards(TCARD_Y,row===0);
-  if((performance.now()/500|0)%2) ctext('PRESS ENTER OR TAP TO START',y0+88*PX,'#ffffff',3);
-  opt(1,DIFF[DIF].name,y0+102*PX,DIF===2?PINK:DIF===1?GOLD:LIME,3,DIF>0,DIF<2);
-  opt(2,'WEATHER '+(WX_ON?'ON':'OFF'),y0+117*PX,WX_ON?'#a8e0ff':'#9090a8',2,true,true);
-  ctext('UP/DOWN TO PICK - LEFT/RIGHT TO CHANGE',y0+127*PX,'#c8c0e0',PX);
-  ctext('HI SCORE '+String(G.hi),y0+135*PX,CYAN,PX); ctext('STEERING WHEEL OR PAD? PRESS G TO SET UP',y0+143*PX,'#c8c0e0',PX);
-  ctext('ARROWS STEER - UP ACCELERATE - DOWN BRAKE - SPACE GEAR',H-18*PX,'#e8d0ff',PX);
+  // options panel: label on the left, value with arrows on the right, selected row highlighted
+  const px0=145, pw=350, py0=266, rh=19, ph=TROWS_OPT.length*rh+10; R(ctx,px0,py0,pw,ph,'#0c0620c8'); ctx.strokeStyle='#00e8ff80'; ctx.lineWidth=2; ctx.strokeRect(px0+1,py0+1,pw-2,ph-2);
+  const vx=402;
+  TROWS_OPT.forEach(([label,valf],k)=>{ const r=k+1, [val,col,canL,canR]=valf(), y=py0+5+k*rh, on=r===row;
+    if(on){ R(ctx,px0+3,y-1,pw-6,rh+1,'#ffffff1a'); ctx.fillStyle='#ffe040'; ctx.beginPath(); ctx.moveTo(px0+8,y+4); ctx.lineTo(px0+15,y+10); ctx.lineTo(px0+8,y+16); ctx.fill(); }
+    ctx.globalAlpha=on?1:0.6; text(ctx,label,px0+22,y+3,'#c8c0e0',2); text(ctx,val,vx-tw(val,2)/2,y+3,col,2);
+    if(on){ ctx.fillStyle=col; for(const sd of [-1,1]){ if((sd<0&&!canL)||(sd>0&&!canR)) continue; const ax=vx+sd*(tw(val,2)/2+9); ctx.beginPath(); ctx.moveTo(ax+sd*5,y+10); ctx.lineTo(ax-sd*2,y+4); ctx.lineTo(ax-sd*2,y+16); ctx.fill(); } }
+    ctx.globalAlpha=1; });
+  if((performance.now()/500|0)%2) ctext(row===5?'PRESS ENTER TO SET UP':'PRESS ENTER OR TAP TO START',py0+ph+7,'#ffffff',3);
+  // footer: hi score and the controls, in one quiet band
+  R(ctx,0,406,W,42,'#00000090');
+  ctext('HI SCORE '+String(G.hi),412,CYAN,2); ctext('UP/DOWN PICK - LEFT/RIGHT CHANGE - SPACE GEAR',430,'#e8d0ff',2);
 }
 // ---------- track set icons (title screen): two little pixel-art postcards, one per tour ----------
 const TICON_W=80, TICON_H=44; let TICONS=null;
@@ -1865,7 +1881,7 @@ function toggleFS(){ const d=document; if(d.fullscreenElement||d.webkitFullscree
   Promise.resolve(rq.call(el)).catch(()=>{ PAD.toast=4; PAD.msg='FULLSCREEN BLOCKED - OPEN THE GAME FILE DIRECTLY'; }); }
 document.getElementById('fs').addEventListener('click',e=>{ e.stopPropagation(); toggleFS(); });
 addEventListener('fullscreenchange',()=>{ document.body.classList.toggle('isfs',!!document.fullscreenElement); fit(); });
-function pressStart(){ if(G.demo){ toMenu(); return; } if(G.state==='initials'){ iniConfirm(); return; } if(G.state==='title'){ if(G.ap==='title') newGame(); else toMenu(); } else if(G.state==='timeup'||(G.state==='goal'&&G.speed<maxSpeed*0.3)){ if(qualifies()) startInitials(); else toTitle(); } else if(G.state==='paused') G.state='play'; }
+function pressStart(){ if(G.demo){ toMenu(); return; } if(G.state==='initials'){ iniConfirm(); return; } if(G.state==='title'){ if(G.ap==='title'){ if((G.trow||0)===5) startCal(); else newGame(); } else toMenu(); } else if(G.state==='timeup'||(G.state==='goal'&&G.speed<maxSpeed*0.3)){ if(qualifies()) startInitials(); else toTitle(); } else if(G.state==='paused') G.state='play'; }
 // browsers only allow sound after a key or click: on the splash screen the first one just starts the music
 function splashWake(){ const quiet=!AU.ctx||AU.ctx.state!=='running'; audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume();
   if(quiet&&!AU.woke&&G.state==='title'&&G.ap==='splash'&&!G.demo){ AU.woke=true; G.apT=0; return true; } AU.woke=true; return false; }
@@ -1882,7 +1898,7 @@ addEventListener('keydown',e=>{ if(!/^Key[FMCTG]$/.test(e.code)&&!e.repeat&&spla
   if(e.code==='KeyG') startCal();
   if(e.code==='KeyF') toggleFS();
   if(e.code==='KeyT'){ TILT_ON=!TILT_ON; localStorage.setItem('wedge-tilt',TILT_ON?'1':'0'); PAD.msg='HORIZON TILT '+(TILT_ON?'ON':'OFF'); PAD.toast=1.5; }
-  if(e.code==='KeyC') scanlines=!scanlines; if(e.code==='KeyM') AU.music=!AU.music;
+  if(e.code==='KeyC') setScan(!scanlines); if(e.code==='KeyM') AU.music=!AU.music;
   if(e.code==='KeyP'){ if(G.state==='play') G.state='paused'; else if(G.state==='paused') G.state='play'; } });
 addEventListener('keyup',e=>{ if(KEYS[e.code]) G.input[KEYS[e.code]]=false; });
 addEventListener('blur',()=>{ if(G.demo) return; G.input={}; if(G.state==='play') G.state='paused'; });
