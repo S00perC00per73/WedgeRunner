@@ -11,7 +11,7 @@ html,body{margin:0;height:100%;background:#07040f;overflow:hidden;font:14px/1.4 
 .tb{position:fixed;bottom:0;width:22vw;height:32vh;display:none;touch-action:none}
 .touch .tb{display:flex;align-items:center;justify-content:center;background:#ffffff0c;border:1px solid #ffffff28;color:#ffffff80;font-size:22px;user-select:none}
 #tl::after{content:'\25C0'}#tr::after{content:'\25B6'}#tg::after{content:'GAS'}#tbk::after{content:'BRAKE'}
-#tl{left:0}#tr{left:22vw}#tg{right:0;height:20vh;bottom:12vh}#tbk{right:0;height:12vh}
+#tl{left:0}#tr{left:22vw}#tg{right:0;height:20vh;bottom:12vh}#tbk{right:0;height:12vh}#tgear{right:0;height:12vh;bottom:32vh;color:#ffe080c0;font-weight:bold}
 .touch #help{display:none}
 #fs{position:fixed;top:8px;right:10px;z-index:5;background:#1a1030cc;color:#e8dcff;border:1px solid #6a4aa0;border-radius:6px;padding:5px 10px;font:13px system-ui,sans-serif;cursor:pointer;opacity:.7}
 #fs:hover{opacity:1}.isfs #fs,.isfs #help{display:none}.isfs #out{border-radius:0;box-shadow:none}
@@ -19,8 +19,8 @@ html,body{margin:0;height:100%;background:#07040f;overflow:hidden;font:14px/1.4 
 <body>
 <div id="wrap"><canvas id="out"></canvas></div>
 <button id="fs" title="Fullscreen (F)">&#x26F6; Fullscreen</button>
-<div id="help">Arrows or WASD to drive &middot; Enter to start &middot; C scanlines &middot; M music &middot; P pause &middot; G steering wheel setup &middot; T horizon tilt &middot; F fullscreen</div>
-<div class="tb" id="tl"></div><div class="tb" id="tr"></div><div class="tb" id="tg"></div><div class="tb" id="tbk"></div>
+<div id="help">Arrows or WASD to drive &middot; Space (or Z/X) LOW/HIGH gear &middot; Enter to start &middot; C scanlines &middot; M music &middot; P pause &middot; G steering wheel setup &middot; T horizon tilt &middot; F fullscreen</div>
+<div class="tb" id="tl"></div><div class="tb" id="tr"></div><div class="tb" id="tg"></div><div class="tb" id="tbk"></div><div class="tb" id="tgear">LOW</div>
 <script>
 // ---------- tiny flat-shaded 3D renderer for pre-rendered car sprites ----------
 // Car space: x right, y up, z forward (metres). Camera sits behind and above, like the game camera.
@@ -1386,25 +1386,43 @@ function hud(G){
   const sl=DIFF[DIF].name+'  STAGE '+(STAGE+1)+'/'+STAGES.length; text(ctx,sl,W-8*P-tw(sl),6*P,PINK); text(ctx,STAGES[STAGE].name,W-8*P-tw(STAGES[STAGE].name),16*P,'#ffffff');
   const lp=fmtLap(G.lap); text(ctx,lp,W-8*P-tw(lp),26*P,CYAN);
   // speed bar + mph + gear
-  const mph=Math.round(G.speed/maxSpeed*125), segs=20, on=Math.round(segs*G.speed/maxSpeed);
-  R(ctx,6*P,H-31*P,segs*5*P+4*P,12*P,'#000000a0');
-  for(let i=0;i<segs;i++){ const c=i<on?(i<11?'#40e040':i<16?'#f0e020':'#f03020'):'#303030'; const hh=(6+Math.floor(i/4))*P; R(ctx,8*P+i*5*P,H-21*P-hh,4*P,hh,c); R(ctx,8*P+i*5*P,H-21*P-hh,4*P,P,i<on?'#ffffff60':'#404040'); }
-  text(ctx,String(mph).padStart(3,' '),8*P,H-16*P,'#ffffff'); text(ctx,'MPH',30*P,H-16*P,GOLD);
-  text(ctx,'GEAR',62*P,H-16*P,CYAN); text(ctx,String(gearOf(G.speed)),90*P,H-16*P,'#ffffff');
+  const mph=Math.round(G.speed/maxSpeed*125), segs=16, on=Math.round(segs*G.speed/maxSpeed);
+  R(ctx,30*P,H-30*P,segs*4*P+3*P,11*P,'#000000a0');
+  for(let i=0;i<segs;i++){ const c=i<on?(i<9?'#40e040':i<13?'#f0e020':'#f03020'):'#303030'; const hh=(4+Math.floor(i/3))*P; R(ctx,32*P+i*4*P,H-21*P-hh,3*P,hh,c); R(ctx,32*P+i*4*P,H-21*P-hh,3*P,P,i<on?'#ffffff60':'#404040'); }
+  text(ctx,String(mph).padStart(3,' '),32*P,H-16*P,'#ffffff'); text(ctx,'MPH',54*P,H-16*P,GOLD);
+  gearGate(G,6*P,H-30*P);
   // course progress
   const px=W-104*P, py=H-14*P, prog=clamp((G.pos+playerZ)/(goalSeg*segLen),0,1), cp=STG.length>1?STG[1].start/goalSeg:0;
   R(ctx,px,py,92*P,4*P,'#000'); R(ctx,px+P,py+P,90*P,2*P,'#606070'); R(ctx,px+P,py+P,Math.round(90*P*prog),2*P,'#a6dc28');
   for(let k=1;k<STG.length;k++) R(ctx,px+P+Math.round(90*P*STG[k].start/goalSeg),py-2*P,P,8*P,'#ff5aa8');
   for(let i=0;i<4;i++) for(let j=0;j<3;j++) R(ctx,px+92*P+i*2*P,py-6*P+j*2*P,2*P,2*P,(i+j)%2?'#000':'#fff');
-  R(ctx,px+92*P,py-6*P,P,10*P,'#ddd'); R(ctx,px+Math.round(90*P*prog)-2*P,py-3*P,5*P,3*P,'#d4f560');
-  text(ctx,'COURSE',px,py-10*P,'#ffffff');
+  R(ctx,px+92*P,py-6*P,P,10*P,'#ddd'); miniCar(px+P+Math.round(90*P*prog),py+2*P);
+  text(ctx,'COURSE',px,py-18*P,'#ffffff');
   if(G.state==='ready'||G.lightsOut>0) startLights(G);
   if(G.state==='ready') revMeter(G);
   if(G.state==='ready'&&G.lt<4){ ctext('STAGE '+(STAGE+1),92*P,PINK,3*P); ctext(STAGES[STAGE].name,116*P,GOLD,2*P); }
   if(G.msg&&G.msgT>0&&(G.msgT>0.6||((G.msgT*8)|0)%2)) ctext(G.msg,(G.state==='ready'?44:78)*P,G.msgCol||GOLD,3*P);
   if(G.sub&&G.msgT>0) ctext(G.sub,112*P,'#ffffff',2*P);
 }
-const gearOf=s=>{ const p=s/maxSpeed; return p<0.02?1:p<0.2?1:p<0.38?2:p<0.56?3:p<0.76?4:5; };
+// ---------- two-speed gearbox (Steve's ask): LOW pulls hard but tops out, HIGH is slow off the line but runs to full speed ----------
+const LOW_TOP=0.58; // LOW gear limiter, as a fraction of top speed (about 73 mph)
+function gearPull(g,sp){ return g===0?1.1:sp<0.25?0.35:sp<0.5?0.35+(sp-0.25)/0.25*0.65:1; }
+function gearRpm(g,sp){ return g===0?sp/LOW_TOP:0.2+sp*0.8; }
+function setGear(g){ if(G.state!=='play'&&G.state!=='ready') return; if(g===G.gear) return; G.gear=g; G.gearT=0.35; sfx('gear'); gearTouchLabel(); }
+function gearTouchLabel(){ const el=document.getElementById('tgear'); if(el) el.textContent=G.gear?'HIGH':'LOW'; }
+// HUD: a little two-position gear gate, LOW at the top and HIGH at the bottom, knob shows which is in
+function gearGate(G,x,y){ const P=PX, w=20*P, h=23*P, hi=G.gear===1, lim=!hi&&G.limiter&&(performance.now()/120|0)%2;
+  R(ctx,x,y,w,h,'#000000a0'); ctx.strokeStyle='#00e8ff'; ctx.lineWidth=P; ctx.strokeRect(x+P/2,y+P/2,w-P,h-P);
+  const sx=x+6*P; R(ctx,sx-P,y+4*P,3*P,h-8*P,'#101018'); R(ctx,sx,y+5*P,P,h-10*P,'#3a3a50');
+  const kt=G.gearT>0?G.gearT/0.35:0, ky=lerp(y+6*P,y+h-6*P,hi?1-kt:kt); // knob slides across on a shift
+    ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(sx+P/2,ky,3*P,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#e8e8f0'; ctx.beginPath(); ctx.arc(sx+P/2,ky,2*P,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#ffffff'; ctx.fillRect(sx-P,ky-P,P,P);
+  text(ctx,'L',x+11*P,y+3*P,hi?'#505060':(lim?'#ff3020':GOLD)); text(ctx,'H',x+11*P,y+h-10*P,hi?'#ff5aa8':'#505060');
+  if(lim) text(ctx,'SHIFT UP!',x,y-11*P,'#ff3020'); }
+// course progress: a little side-on pixel TR7 (nose to the right, ginger driver, blonde passenger) instead of a plain marker
+const MINI=["..YY.OO........","..YY.OOWk......","kkkkkkkkWkk....","kGGGGGGGGGGkkk.","kRGGGGGGGGGGGLk","kggkkkggggkkkgk",".kk#m#kkkk#m#k.","...k#k....k#k.."];
+const MINI_C={k:'#000',G:'#a6dc28',g:'#6a9a14',R:'#ff3020',L:'#fff6a0',W:'#9fe8ff','#':'#222',m:'#9a9aa8',Y:'#ffe070',O:'#e07020'};
+function miniCar(cx,by){ const P=PX, x=cx-7*P, y=by-MINI.length*P; MINI.forEach((row,j)=>{ for(let i=0;i<row.length;i++){ const c=MINI_C[row[i]]; if(c) R(ctx,x+i*P,y+j*P,P,P,c); } }); }
+
 
 // ---------- audio ----------
 // Everything is synthesised live with WebAudio: an FM-style band for the theme (slap bass, brass lead,
@@ -1558,10 +1576,10 @@ function sfx(kind,arg,at){ if(!AU.ctx) return; const t=at??AU.ctx.currentTime, D
   if(kind==='gear'){ noiseHit(t,0.06,0.35,700,D,'lowpass'); tone('sine',95,t,0.07,0.35,D,60); }
   if(kind==='pass'){ const A=AU.ctx, p=A.createStereoPanner?A.createStereoPanner():null; const g=noiseHit(t,0.55,0.0001,700,D,'bandpass',1.5,350); if(p){ g.disconnect(); g.connect(p); p.connect(D); p.pan.setValueAtTime(arg||0,t); p.pan.linearRampToValueAtTime((arg||0)*0.2,t+0.5); }
     g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.5,t+0.12); g.gain.exponentialRampToValueAtTime(0.0001,t+0.55); } }
-function engineUpdate(G){ if(!AU.ctx) return; const t=AU.ctx.currentTime; const p=G.speed/maxSpeed, gear=gearOf(G.speed);
-  const lo=[0,0,0.2,0.38,0.56,0.76][gear], hi=[0,0.2,0.38,0.56,0.76,1.05][gear]; const rpm=clamp((p-lo)/(hi-lo),0,1);
-  if(G.state==='play'&&gear>AU.gear&&!G.wreck) sfx('gear'); AU.gear=gear;
-  const r2=G.state==='ready'?G.rpm:(G.spin>0||G.wreck?Math.max(rpm,0.9):rpm); const f=G.state==='title'?0:45+r2*(G.state==='ready'?190:110)+gear*6, ff=f||30;
+function engineUpdate(G){ if(!AU.ctx) return; const t=AU.ctx.currentTime; const p=G.speed/maxSpeed, gear=G.gear||0;
+  // revs come from road speed in the chosen gear: LOW screams up to the limiter, HIGH starts low and bogs if you pull away in it
+  const rpm=clamp(gearRpm(gear,p),0,1.02), bounce=G.limiter&&!G.wreck?((t*22|0)%2?0.94:1.02):1;
+  const r2=G.state==='ready'?G.rpm:(G.spin>0||G.wreck?Math.max(rpm,0.9):rpm*bounce); const f=G.state==='title'?0:45+r2*(G.state==='ready'?190:165), ff=f||30;
   AU.o1.frequency.setTargetAtTime(ff,t,0.04); AU.o2.frequency.setTargetAtTime(ff*0.502,t,0.04); AU.o3.frequency.setTargetAtTime(ff*0.25,t,0.04); AU.lfo.frequency.setTargetAtTime(ff*0.25,t,0.04);
   AU.lp.frequency.setTargetAtTime(380+rpm*1000+((G.input.up||G.input.padThr>0.1)?450:0),t,0.05);
   const live=G.state==='play'||G.state==='ready'||G.state==='goal'; AU.eng.gain.setTargetAtTime(live?((G.input.up||G.input.padThr>0.1)?0.15:0.1):0,t,0.1);
@@ -1632,13 +1650,14 @@ function newGame(){ musicFadeIn(); addRoadworks((Math.random()*1e9)|0); startSta
 // leaving the attract screens: fade the slow tune out, then bring the race music in gently from the top
 function musicFadeIn(){ if(!AU.ctx||!AU.mus) return; const A=AU.ctx, t=A.currentTime, g=AU.mus.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001,g.value),t); g.linearRampToValueAtTime(0.0001,t+0.9);
   AU.fadeUntil=t+0.95; AU.next=Math.max(AU.next,t+0.95); AU.step=0; g.setValueAtTime(0.0001,t+0.95); g.linearRampToValueAtTime(0.5,t+7); }
-function startStage(i,score){ resetCars(); STAGE=i; Object.assign(G,{state:'ready',coast:false,pos:Math.max(0,STG[i].start-10)*segLen,x:0,speed:0,steer:0,bg:0,time:Math.round(STAGES[i].time*DIFF[DIF].time)+(DIFF[DIF].adj||0),score,lap:0,crash:0,msg:'',msgT:0,ready:0,checked:false,lt:0,lit:0,hold:0.4+Math.random()*1.4,rpm:0,spin:0,boost:0,slow:0,lightsOut:0,smoke:[],lowSpin:false,wreck:null,debris:[],respawn:0,goalT:0,yaw:0,cpNext:0}); G.cps=CPS.filter(c=>c.seg>STG[i].start+5).map(c=>({...c,ext:Math.round(c.ext*DIFF[DIF].time)})); }
+function startStage(i,score){ resetCars(); STAGE=i; Object.assign(G,{state:'ready',coast:false,pos:Math.max(0,STG[i].start-10)*segLen,x:0,speed:0,steer:0,bg:0,time:Math.round(STAGES[i].time*DIFF[DIF].time)+(DIFF[DIF].adj||0),score,lap:0,crash:0,msg:'',msgT:0,ready:0,checked:false,lt:0,lit:0,hold:0.4+Math.random()*1.4,rpm:0,spin:0,boost:0,slow:0,lightsOut:0,smoke:[],lowSpin:false,wreck:null,debris:[],respawn:0,goalT:0,yaw:0,cpNext:0,gear:0,gearT:0,limiter:false}); gearTouchLabel(); G.cps=CPS.filter(c=>c.seg>STG[i].start+5).map(c=>({...c,ext:Math.round(c.ext*DIFF[DIF].time)})); }
 
 function update(dt){
   const I=G.input;
   if(G.auto&&G.state==='ready'){ I.up=Q.get('spin')?true:G.rpm<0.7; }
   if(G.auto&&G.state==='play'){ const s=segOf(G.pos+playerZ); const s2=segOf(G.pos+playerZ+segLen*12); const want=-s.curve*0.12; I.up=!(Math.abs(s2.curve)>1.5&&G.speed/maxSpeed>0.8&&Math.abs(G.x)>0.45); I.left=G.x>want+0.08; I.right=G.x<want-0.08;
     for(let k=10;k>=3;k--) for(const c of segOf(G.pos+playerZ+segLen*k).cars) if(Math.abs(c.off-G.x)<0.5){ I.left=c.off>=G.x; I.right=c.off<G.x; if(c.brk>0&&k<6) I.up=false; } }
+  if(G.auto&&G.state==='play'){ const v=G.speed/maxSpeed; if(G.gear===0&&v>0.52) setGear(1); else if(G.gear===1&&v<0.3) setGear(0); }
   const thr=G.coast?0:Math.max(I.up?1:0,I.padThr||0), brk=Math.max(I.down?1:0,I.padBrk||0), up=thr>0.08;
   if(G.demo){ G.demoT+=dt; if((I.padThr||0)>0.35||Math.abs(I.padSteer||0)>0.5){ endDemo(); newGame(); return; } if(G.demoT>180||STAGE!==G.demoStage||G.state==='timeup'||G.state==='goal'){ endDemo('show'); return; } }
   if(G.state==='initials'){ const n=G.ini, L=I.left||(I.padSteer||0)<-0.5, Rr=I.right||(I.padSteer||0)>0.5, U=I.up||(I.padThr||0)>0.5, D=I.down||(I.padBrk||0)>0.5;
@@ -1687,9 +1706,11 @@ function update(dt){
     if(sp<0.05&&up&&!G.lowSpin&&G.spin<=0&&G.lightsOut<=0&&G.prevUp){ G.spin=0.45; G.lowSpin=true; } if(sp>0.15) G.lowSpin=false;
     let grip=1-0.2*wxOf(pSeg).rain; if(G.spin>0){ G.spin-=dt; grip=0.22; G.x+=Math.sin(performance.now()/45)*0.004; } else if(G.boost>0){ G.boost-=dt; grip=1.7; } else if(G.slow>0){ G.slow-=dt; grip=0.7; }
     if(G.lightsOut>0) G.lightsOut-=dt;
-    G.braking=brk>0.05; if(brk>0.05) G.speed+=breaking*brk*dt; else if(up&&sp<thr+0.03) G.speed+=accel*dt*(1.15-sp*0.5)*grip*(I.up?1:Math.min(1,thr*1.15)); else G.speed+=decel*dt;
+    G.braking=brk>0.05; if(brk>0.05) G.speed+=breaking*brk*dt; else if(up&&sp<thr+0.03&&!(G.gear===0&&sp>=LOW_TOP)) G.speed+=accel*dt*(1.15-sp*0.5)*grip*gearPull(G.gear,sp)*(I.up?1:Math.min(1,thr*1.15)); else G.speed+=decel*dt;
+    // LOW gear limiter: the engine bounces off the rev limit, and dropping into LOW at speed engine-brakes you down to it
+    G.limiter=G.gear===0&&sp>=LOW_TOP-0.01&&up; if(G.gear===0&&sp>LOW_TOP) G.speed=Math.max(LOW_TOP*maxSpeed,G.speed-maxSpeed*0.35*dt);
     if(G.spin>0&&up) for(let k=0;k<2;k++) G.smoke.push({x:(Math.random()<0.5?-1:1)*(40+Math.random()*16),y:0,r:6+Math.random()*6,a:0.55,vx:(Math.random()-0.5)*40,vy:-20-Math.random()*30});
-    G.prevUp=up;
+    G.prevUp=up; if(G.gearT>0) G.gearT-=dt;
     G.time-=dt; G.lap+=dt; G.score+=G.speed*dt*0.5;
   } else { // goal / time up: coast to a stop
     G.braking=false;
@@ -1786,7 +1807,7 @@ function drawTitle(){
   opt(2,'WEATHER '+(WX_ON?'ON':'OFF'),y0+117*PX,WX_ON?'#a8e0ff':'#9090a8',2,true,true);
   ctext('UP/DOWN TO PICK - LEFT/RIGHT TO CHANGE',y0+127*PX,'#c8c0e0',PX);
   ctext('HI SCORE '+String(G.hi),y0+135*PX,CYAN,PX); ctext('STEERING WHEEL OR PAD? PRESS G TO SET UP',y0+143*PX,'#c8c0e0',PX);
-  ctext('ARROWS STEER - UP ACCELERATE - DOWN BRAKE',H-18*PX,'#e8d0ff',PX);
+  ctext('ARROWS STEER - UP ACCELERATE - DOWN BRAKE - SPACE GEAR',H-18*PX,'#e8d0ff',PX);
 }
 // ---------- track set icons (title screen): two little pixel-art postcards, one per tour ----------
 const TICON_W=80, TICON_H=44; let TICONS=null;
@@ -1851,6 +1872,7 @@ addEventListener('keydown',e=>{ if(!/^Key[FMCTG]$/.test(e.code)&&!e.repeat&&spla
   if(G.state==='initials'&&((e.key&&e.key.length===1&&e.code!=='Space')||e.code==='Backspace')&&iniKey(e)){ e.preventDefault(); return; }
   if(G.state==='title'&&(G.ap==='scores'||G.ap==='show'||G.ap==='splash')&&KEYS[e.code]){ G.ap='title'; G.apT=0; G.titleHeld=true; }
   if(KEYS[e.code]){ G.input[KEYS[e.code]]=true; e.preventDefault(); }
+  if((G.state==='play'||G.state==='ready')&&!G.demo&&/^(Space|KeyZ|KeyX|ShiftLeft|ShiftRight)$/.test(e.code)){ e.preventDefault(); if(!e.repeat) setGear(e.code==='KeyZ'?0:e.code==='KeyX'?1:1-(G.gear||0)); return; }
   if(e.code==='Enter'||e.code==='Space'){ e.preventDefault(); pressStart(); }
   if(e.code==='KeyG') startCal();
   if(e.code==='KeyF') toggleFS();
@@ -1865,6 +1887,7 @@ const setTouch=on=>document.body.classList.toggle('touch',on);
 addEventListener('pointerdown',e=>{ if(e.pointerType==='touch') setTouch(true); },true);
 addEventListener('keydown',()=>setTouch(false),true);
 addEventListener('gamepadconnected',()=>setTouch(false));
+document.getElementById('tgear').addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); setGear(1-(G.gear||0)); });
 [['tl','left'],['tr','right'],['tg','up'],['tbk','down']].forEach(([id,k])=>{ const el=document.getElementById(id);
   el.addEventListener('pointerdown',e=>{ e.preventDefault(); G.input[k]=true; }); ['pointerup','pointercancel','pointerleave'].forEach(t=>el.addEventListener(t,()=>G.input[k]=false)); });
 out.addEventListener('pointerdown',e=>{ if(splashWake()) return; audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume(); if(G.demo){ endDemo(); newGame(); return; } if(G.state==='initials'){ iniConfirm(); return; }
@@ -1892,6 +1915,7 @@ function pollPad(){ const p=getPad(); const I=G.input; if(!p) return;
 function padButton(i){ audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume();
   if(G.demo){ endDemo(); newGame(); return; }
   if(i===9&&(G.state==='play'||G.state==='paused')){ G.state=G.state==='play'?'paused':'play'; return; }
+  if((G.state==='play'||G.state==='ready')&&i!==8&&i!==9){ setGear(i===4?0:i===5?1:1-(G.gear||0)); return; }
   if(G.state!=='play'&&G.state!=='ready') pressStart(); }
 // ----- setup screen -----
 function startCal(){ const p=getPad(); if(!p){ PAD.toast=4; PAD.msg='NO WHEEL FOUND - TURN IT OR PRESS A BUTTON FIRST'; return; }
@@ -2080,7 +2104,7 @@ if(Q.get('shot')){ // static frame for screenshots
   if(st==='attract'){ G.attract=+(Q.get('opt')||1); G.state='play'; }
   if(G.attract===4){ G.respawn=0.15; cars.length=0; segments.forEach(s=>s.cars=[]); }
   if(Q.get('ai')){ G.lampsOn=true; cars.forEach((c,i)=>{ c.lane=c.off; c.tgt=c.off; if(i===0){c.ind=1;c.tgt=0;} if(i===1){c.brk=1;} if(i===2){c.ind=1;c.tgt=-0.66;c.brk=1;} }); }
-  G.braking=!!Q.get('brake');
+  G.braking=!!Q.get('brake'); G.gear=Q.get('gear')==='lo'?0:1; if(Q.get('lim')){ G.gear=0; G.limiter=true; G.speed=maxSpeed*LOW_TOP; }
   if(Q.get('wreck')){ G.wreck={type:Q.get('wreck'),t:0,dir:1,lift:+(Q.get('lift')||0),ang:+(Q.get('ang')||0),roll:+(Q.get('roll')||0),vy:0,dur:9}; G.debris=[]; if(Q.get('deb')){ spawnDebris(30); for(let i=0;i<12;i++) updateSmoke(1/60); } G.crash=0; }
   frame(); document.title='done';
 } else {
