@@ -1658,7 +1658,7 @@ function musicFadeIn(){ if(!AU.ctx||!AU.mus) return; const A=AU.ctx, t=A.current
 function startStage(i,score){ resetCars(); STAGE=i; Object.assign(G,{state:'ready',coast:false,pos:Math.max(0,STG[i].start-10)*segLen,x:0,speed:0,steer:0,bg:0,time:Math.round(STAGES[i].time*DIFF[DIF].time)+(DIFF[DIF].adj||0),score,lap:0,crash:0,msg:'',msgT:0,ready:0,checked:false,lt:0,lit:0,hold:0.4+Math.random()*1.4,rpm:0,spin:0,boost:0,slow:0,lightsOut:0,smoke:[],lowSpin:false,wreck:null,debris:[],respawn:0,goalT:0,yaw:0,cpNext:0,gear:0,gearT:0,limiter:false}); gearTouchLabel(); G.cps=CPS.filter(c=>c.seg>STG[i].start+5).map(c=>({...c,ext:Math.round(c.ext*DIFF[DIF].time)})); }
 
 function update(dt){
-  const I=G.input;
+  const I=G.input; if(G.gearT>0) G.gearT=Math.max(0,G.gearT-dt); // gear knob slides straight away, even on the grid or mid-spin
   if(G.auto&&G.state==='ready'){ I.up=Q.get('spin')?true:G.rpm<0.7; }
   if(G.auto&&G.state==='play'){ const s=segOf(G.pos+playerZ); const s2=segOf(G.pos+playerZ+segLen*12); const want=-s.curve*0.12; I.up=!(Math.abs(s2.curve)>1.5&&G.speed/maxSpeed>0.8&&Math.abs(G.x)>0.45); I.left=G.x>want+0.08; I.right=G.x<want-0.08;
     for(let k=10;k>=3;k--) for(const c of segOf(G.pos+playerZ+segLen*k).cars) if(Math.abs(c.off-G.x)<0.5){ I.left=c.off>=G.x; I.right=c.off<G.x; if(c.brk>0&&k<6) I.up=false; } }
@@ -1715,7 +1715,7 @@ function update(dt){
     // LOW gear limiter: the engine bounces off the rev limit, and dropping into LOW at speed engine-brakes you down to it
     G.limiter=G.gear===0&&sp>=LOW_TOP-0.01&&up; if(G.gear===0&&sp>LOW_TOP) G.speed=Math.max(LOW_TOP*maxSpeed,G.speed-maxSpeed*0.35*dt);
     if(G.spin>0&&up) for(let k=0;k<2;k++) G.smoke.push({x:(Math.random()<0.5?-1:1)*(40+Math.random()*16),y:0,r:6+Math.random()*6,a:0.55,vx:(Math.random()-0.5)*40,vy:-20-Math.random()*30});
-    G.prevUp=up; if(G.gearT>0) G.gearT-=dt;
+    G.prevUp=up;
     G.time-=dt; G.lap+=dt; G.score+=G.speed*dt*0.5;
   } else { // goal / time up: coast to a stop
     G.braking=false;
