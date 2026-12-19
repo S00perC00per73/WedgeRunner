@@ -1609,7 +1609,7 @@ function drawDemoBanner(){ R(ctx,0,H-48,W,48,'#000000a8'); if((performance.now()
 function drawScores(){
   const g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#0c0420'); g.addColorStop(1,'#2a0a3c'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
   for(let i=0;i<90;i++){ const x=(i*97)%W, y=(i*53+performance.now()*0.01*(1+i%3))%H; R(ctx,x,y,2,2,i%3?'#ffffff40':'#ff5aa860'); }
-  drawLogoImg(6,380); ctext('BEST DRIVERS',64,GOLD,3); text(ctx,DIFF[DIF].name,18,90,DIF===2?PINK:DIF===1?GOLD:LIME,2);
+  drawLogoImg(6,380); ctext('BEST DRIVERS',64,GOLD,3); text(ctx,DIFF[DIF].name,18,90,DIF===2?PINK:DIF===1?GOLD:LIME,2); text(ctx,'- '+TOURS[TOUR].name,18+tw(DIFF[DIF].name+' ',2),90,'#c8c0e0',2);
   const rows=loadTable(DIF), ord=['1ST','2ND','3RD','4TH','5TH'];
   rows.forEach((r,i)=>{ if(i===G.newRow&&(performance.now()/250|0)%2) return; const y=112+i*22, c=i===0?GOLD:i<3?LIME:CYAN; text(ctx,ord[i],18,y,c,2); text(ctx,r.n,64,y,'#ffffff',2); text(ctx,String(r.s),108,y,c,2); text(ctx,String(r.r||'').replace("'",':').replace('"','.'),212,y,'#c8c0e0',2); });
   const TT=TOURS[TOUR], P=TT.P, N=STAGES.map(s=>s.name.toUpperCase()), C=TT.C;
@@ -1779,14 +1779,58 @@ function drawTitle(){
   drawLogoImg(y0-30,W-50);
   const arrows=(yy,hw,col,canL,canR,k)=>{ ctx.fillStyle=typeof col==='function'?col(3):col; for(const sd of [-1,1]){ if((sd<0&&!canL)||(sd>0&&!canR)) continue; const ax=W/2+sd*hw, ay=yy+10*k; ctx.beginPath(); ctx.moveTo(ax+sd*8*k,ay); ctx.lineTo(ax-sd*4*k,ay-12*k); ctx.lineTo(ax-sd*4*k,ay+12*k); ctx.fill(); } };
   const opt=(r,label,yy,col,sc,canL,canR)=>{ const on=r===row; ctx.globalAlpha=on?1:0.55; ctext(label,yy,col,sc); ctx.globalAlpha=1; if(on) arrows(yy,tw(label,sc)/2+14*PX,col,canL,canR,sc/3); };
-  opt(0,'FIVE STAGES  -  '+TOURS[TOUR].name,y0+36*PX,GOLD,3,TOUR>0,TOUR<TOURS.length-1);
-  if((performance.now()/500|0)%2) ctext('PRESS ENTER OR TAP TO START',y0+60*PX,'#ffffff',3);
-  opt(1,DIFF[DIF].name,y0+76*PX,DIF===2?PINK:DIF===1?GOLD:LIME,3,DIF>0,DIF<2);
-  opt(2,'WEATHER '+(WX_ON?'ON':'OFF'),y0+92*PX,WX_ON?'#a8e0ff':'#9090a8',2,true,true);
-  ctext('UP/DOWN TO PICK - LEFT/RIGHT TO CHANGE',y0+103*PX,'#c8c0e0',PX);
-  ctext('HI SCORE '+String(G.hi),y0+111*PX,CYAN,PX); ctext('STEERING WHEEL OR PAD? PRESS G TO SET UP',y0+121*PX,'#c8c0e0',PX);
+  // track set: two postcard icons side by side, pick with left/right or tap one
+  drawTourCards(TCARD_Y,row===0);
+  if((performance.now()/500|0)%2) ctext('PRESS ENTER OR TAP TO START',y0+88*PX,'#ffffff',3);
+  opt(1,DIFF[DIF].name,y0+102*PX,DIF===2?PINK:DIF===1?GOLD:LIME,3,DIF>0,DIF<2);
+  opt(2,'WEATHER '+(WX_ON?'ON':'OFF'),y0+117*PX,WX_ON?'#a8e0ff':'#9090a8',2,true,true);
+  ctext('UP/DOWN TO PICK - LEFT/RIGHT TO CHANGE',y0+127*PX,'#c8c0e0',PX);
+  ctext('HI SCORE '+String(G.hi),y0+135*PX,CYAN,PX); ctext('STEERING WHEEL OR PAD? PRESS G TO SET UP',y0+143*PX,'#c8c0e0',PX);
   ctext('ARROWS STEER - UP ACCELERATE - DOWN BRAKE',H-18*PX,'#e8d0ff',PX);
 }
+// ---------- track set icons (title screen): two little pixel-art postcards, one per tour ----------
+const TICON_W=80, TICON_H=44; let TICONS=null;
+function tourIcons(){ if(TICONS) return TICONS; TICONS=[0,1].map(t=>{ const c=document.createElement('canvas'); c.width=TICON_W; c.height=TICON_H; const g=c.getContext('2d'); g.imageSmoothingEnabled=false;
+  const r=(x,y,w,h,col)=>{ g.fillStyle=col; g.fillRect(x,y,w,h); }, hz=t?27:25;
+  // sky in hard 16-bit bands
+  const sky=t?['#1c2a6c','#33408c','#5a4ea8','#8a5cb0','#c86ca8','#f08ca0','#ffb890']:['#2a1856','#5a1e78','#9a2a82','#d8407a','#ff6a5a','#ff9a4a','#ffd060'];
+  const bh=Math.ceil(hz/sky.length); sky.forEach((col,i)=>r(0,i*bh,TICON_W,bh,col));
+  if(!t){ // sunset coast: striped sun over the sea, palm on the left, city skyline far right
+    g.fillStyle='#ffe85a'; g.beginPath(); g.arc(46,hz,11,Math.PI,0); g.fill(); for(let y=hz-8;y<hz;y+=3) r(34,y,24,1,'#ff6a5a');
+    r(0,hz,TICON_W,TICON_H-hz,'#1a5aa8'); for(let i=0;i<5;i++) r(40+((i*7)%9)-4,hz+2+i*2,14-i*2,1,'#ffd060');
+    [[60,9,'#3a1a58'],[64,13,'#3a1a58'],[68,7,'#3a1a58'],[72,15,'#3a1a58'],[76,10,'#3a1a58']].forEach(([x,h,col])=>{ r(x,hz-h,4,h,col); for(let y=hz-h+2;y<hz-1;y+=3) if((x+y)%2) r(x+1,y,1,1,'#ffd060'); });
+    // palm: curved trunk and drooping fronds
+    for(let i=0;i<18;i++) r(12+Math.round(Math.sin(i/7)*3),hz+8-i,2,1,'#3a1a28');
+    const px0=15, py0=hz-10; [[-9,-2],[-7,3],[-3,-5],[4,-5],[8,-2],[8,3],[0,5]].forEach(([ex,ey])=>{ for(let k=0;k<=8;k++){ const f=k/8; r(Math.round(px0+ex*f),Math.round(py0+ey*f+(Math.abs(ex)>2?f*f*4:0)),2,1,'#1c4a24'); } });
+  } else { // european tour: clock tower, lattice tower and amphitheatre against a dusk sky, green hills
+    g.fillStyle='#fff0c0'; g.beginPath(); g.arc(12,7,3,0,Math.PI*2); g.fill();
+    r(0,hz-4,TICON_W,4,'#4a6a8a'); // far hills haze
+    const S='#2a2048';
+    r(8,hz-19,5,19,S); r(7,hz-21,7,2,S); r(9,hz-24,3,3,S); r(10,hz-26,1,2,S); r(9,hz-17,3,3,'#ffe8a0'); r(10,hz-16,1,1,S); // clock tower
+    for(let y=0;y<26;y++){ const w=Math.max(1,Math.round(9*Math.pow(1-y/26,1.8))); r(40-w,hz-y,w*2+1,1,S); } r(38,hz-4,5,4,'#8a5cb0'); r(39,hz-12,3,1,'#8a5cb0'); r(40,hz-29,1,4,S); // lattice tower
+    r(56,hz-13,20,13,S); r(57,hz-15,17,2,S); for(let y=0;y<3;y++) for(let x=0;x<6;x++) r(58+x*3,hz-11+y*4,1,2,'#f0a070'); // amphitheatre arches
+    r(22,hz-5,2,5,S); r(26,hz-5,2,5,S); r(21,hz-6,8,1,S); // standing stones
+    r(0,hz,TICON_W,TICON_H-hz,'#3e8a3a'); for(let y=hz+3;y<TICON_H;y+=4) r(0,y,TICON_W,1,'#358032');
+  }
+  // the road to the horizon, with a lime TR7 on it
+  const vx=t?46:46; for(let y=hz;y<TICON_H;y++){ const k=(y-hz)/(TICON_H-hz), hw=1+k*26, cx=vx+(28-vx)*k*0;
+    r(Math.round(cx-hw-k*3),y,Math.round(k*3)+1,1,(y>>1)%2?'#e8e8e8':'#d02020'); r(Math.round(cx+hw),y,Math.round(k*3)+1,1,(y>>1)%2?'#e8e8e8':'#d02020');
+    r(Math.round(cx-hw),y,Math.round(hw*2),1,t?'#5a5a66':'#606070'); if((y>>1)%3===0) r(Math.round(cx),y,1+Math.round(k),1,'#f0f0f0'); }
+  r(vx-6,TICON_H-8,13,4,'#8adc2a'); r(vx-5,TICON_H-10,11,2,'#6cb81c'); r(vx-6,TICON_H-6,2,1,'#ff3030'); r(vx+5,TICON_H-6,2,1,'#ff3030'); r(vx-2,TICON_H-6,5,1,'#ffd820'); r(vx-6,TICON_H-4,3,2,'#181818'); r(vx+4,TICON_H-4,3,2,'#181818');
+  r(vx-3,TICON_H-12,2,2,'#ffe070'); r(vx+1,TICON_H-12,2,2,'#e07030');
+  return c; }); return TICONS; }
+// card rectangles in screen pixels: [x,y,w,h] for each tour
+function tourCards(y){ const iw=TICON_W*2, ih=TICON_H*2, gap=36*PX/2, pad=6; return TOURS.map((_,i)=>[Math.round(W/2+(i?gap/2:-gap/2-iw)-pad),y,iw+pad*2,ih+pad*2+22]); }
+function drawTourCards(y,on){ const IC=tourIcons(), t=performance.now()/1000;
+  tourCards(y).forEach(([x,yy,w,h],i)=>{ const sel=i===TOUR;
+    R(ctx,x-3,yy-3,w+6,h+6,'#00000090');
+    const fr=sel?(on&&(t*3|0)%2?'#ffffff':'#ffd040'):'#6a6a8a'; R(ctx,x,yy,w,h,fr); R(ctx,x+3,yy+3,w-6,h-6,'#10102a');
+    ctx.imageSmoothingEnabled=false; ctx.drawImage(IC[i],x+6,yy+6,TICON_W*2,TICON_H*2);
+    ctext2(TOURS[i].name,x+w/2,yy+h-19,sel?GOLD:'#b0b0c8',PX);
+    if(!sel) R(ctx,x,yy,w,h,'#0a0a2088');
+    if(sel&&on){ ctx.fillStyle=fr; const ay=yy+h/2, sd=i?1:-1, tip=i?x+w+5:x-5; ctx.beginPath(); ctx.moveTo(tip,ay); ctx.lineTo(tip+sd*12,ay-12); ctx.lineTo(tip+sd*12,ay+12); ctx.fill(); }
+  }); }
+const TCARD_Y=46*PX+22*PX;
 
 // ---------- input ----------
 const KEYS={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down'};
@@ -1823,7 +1867,9 @@ addEventListener('keydown',()=>setTouch(false),true);
 addEventListener('gamepadconnected',()=>setTouch(false));
 [['tl','left'],['tr','right'],['tg','up'],['tbk','down']].forEach(([id,k])=>{ const el=document.getElementById(id);
   el.addEventListener('pointerdown',e=>{ e.preventDefault(); G.input[k]=true; }); ['pointerup','pointercancel','pointerleave'].forEach(t=>el.addEventListener(t,()=>G.input[k]=false)); });
-out.addEventListener('pointerdown',()=>{ if(splashWake()) return; audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume(); if(G.demo){ endDemo(); newGame(); return; } if(G.state==='initials'){ iniConfirm(); return; } if(G.state==='title') newGame(); else if(G.state==='timeup'||G.state==='goal'&&G.speed<maxSpeed*0.3){ if(qualifies()) startInitials(); else toTitle(); } else if(G.state==='paused') G.state='play'; });
+out.addEventListener('pointerdown',e=>{ if(splashWake()) return; audioInit(); if(AU.ctx&&AU.ctx.state==='suspended') AU.ctx.resume(); if(G.demo){ endDemo(); newGame(); return; } if(G.state==='initials'){ iniConfirm(); return; }
+  if(G.state==='title'&&G.ap==='title'){ const b=out.getBoundingClientRect(), mx=(e.clientX-b.left)/b.width*W, my=(e.clientY-b.top)/b.height*H; const hit=tourCards(TCARD_Y).findIndex(([x,y,w,h])=>mx>=x&&mx<x+w&&my>=y&&my<y+h); if(hit>=0&&hit!==TOUR){ sfx('beep'); setTour(hit,true); G.pos=0; G.trow=0; G.apT=0; return; } }
+  if(G.state==='title') newGame(); else if(G.state==='timeup'||G.state==='goal'&&G.speed<maxSpeed*0.3){ if(qualifies()) startInitials(); else toTitle(); } else if(G.state==='paused') G.state='play'; });
 
 // ---------- steering wheel / gamepad (browser Gamepad API) ----------
 // Works with USB wheels and pads the browser can see. A setup screen (G key) finds the steering axis and the
